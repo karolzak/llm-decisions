@@ -9,6 +9,6 @@ method:
   params:
     include_descriptions: true
 run:
-  concurrency: 4
-  max_rpm: 9          # keep below your deployment's requests/min limit; raise if Decision-1.1 allows more
+  concurrency: 8
+  max_rpm: 600        # deployment limit: 2250 requests/min, 2.25M tokens/min (Decision-1: 10 RPM)
   max_retries: 12

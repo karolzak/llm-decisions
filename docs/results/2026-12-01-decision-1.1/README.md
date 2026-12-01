@@ -7,10 +7,113 @@ images and takes up to 32K input tokens. This folder reruns the benchmarks that 
 Decision-1.1 and compares the results with Decision-1 on identical splits, prompts, label catalogs
 and metrics.
 
-> Status: **plan and tooling only. The Decision-1.1 runs have not been executed yet.**
-> When they finish, `scripts/compare_decision_models.py compare` writes the numbers to
-> `comparison.md`, `comparison.csv` and `metrics.json` in this folder, and draws the charts
-> (`accuracy.png`, `calibration.png`, `reliability.png`, `risk_coverage.png`, `latency.png`).
+All runs finished on 2026-12-01 with **0 errors**, for a total Decision-1.1 spend of
+**$0.41** (about 10.8k requests). Full tables are in [`comparison.md`](comparison.md), with machine-readable
+data in [`comparison.csv`](comparison.csv) and [`metrics.json`](metrics.json). These were generated
+by `scripts/compare_decision_models.py compare`.
+
+## Headline
+
+| Benchmark (test) | n | Accuracy D1 → D1.1 | Δacc [95% CI] | macro-F1 | NLL | ECE (raw) | ECE after T (test CV) | AURC |
+|---|---|---|---|---|---|---|---|---|
+| ACE verbose | 1100 | 0.741 → **0.837** | +0.096 [+0.066, +0.129] | 0.730 → 0.842 | 0.727 → 0.346 | 0.106 → 0.025 | 0.063 → 0.027 | 0.154 → 0.041 |
+| ACE short | 1100 | 0.619 → **0.866** | +0.247 [+0.214, +0.284] | 0.527 → 0.872 | 1.154 → 0.309 | 0.222 → 0.026 | 0.037 → 0.026 | 0.242 → 0.034 |
+| BANKING77 short | 3080 | 0.870 → **0.839** | −0.031 [−0.040, −0.022] | 0.867 → 0.832 | 0.492 → 0.580 | 0.015 → 0.024 | 0.014* → 0.024 | 0.031 → 0.034 |
+| MInDS-14 (unseen) | 210 | 0.971 → 0.981 | +0.010 [+0.000, +0.024] | – | 0.110 → 0.090 | 0.036 → 0.040 | – | – |
+| ATIS (unseen) | 238 | 0.929 → 0.924 | −0.004 [−0.034, +0.025] | – | 0.191 → 0.197 | 0.064 → 0.058 | – | – |
+| ContractNLI (unseen) | 201 | 0.776 → 0.786 | +0.010 [−0.025, +0.045] | – | 0.666 → 0.672 | 0.104 → 0.070 | – | – |
+
+\* Decision-1 BANKING77: the published value, with T fitted on the calibration split, because the compact reference can't be refit.
+Paired bootstrap CIs (2,000 resamples) and exact McNemar tests:
+
+- ACE verbose: p = 1.7e-9
+- ACE short: p = 3e-42
+- BANKING77: p = 8e-12
+- All unseen sets: p ≥ 0.5
+
+| Operations | Decision-1 | Decision-1.1 |
+|---|---|---|
+| Latency A/B, concurrency 1, same session, p50 / p95 | 328 / 756 ms | **123 / 173 ms** (2.7× / 4.4× faster) |
+| Deployment rate limit (this subscription) | 10 RPM, 10k TPM | **2,250 RPM, 2.25M TPM** |
+| Price | $0.042 / 1M tokens | $0.042 / 1M tokens |
+| Input tokens per request: ACE / BANKING77 | 809–859 / 817 | 803–853 / **1,106** |
+| $ per 1k requests: ACE short / BANKING77 | 0.034 / 0.034 | 0.034 / **0.046** |
+
+![accuracy](accuracy.png)
+
+### Findings
+
+1. **ACE improved substantially**: +9.6 points with the verbose catalog and +24.7 with the short
+   one. Decision-1.1 no longer depends on criteria descriptions (short 0.866 vs verbose 0.837),
+   whereas Decision-1 lost 12 points without them. Selective prediction improves even more
+   (AURC 0.15 → 0.04; acc@80% coverage 0.78 → 0.92).
+2. **BANKING77 regressed** by 3.1 points (significant, n = 3,080). The two models still agree on 92% of
+   answers, so this is a modest, consistent loss rather than a different behaviour.
+3. **Unseen benchmarks (MInDS-14, ATIS, ContractNLI) are flat.** None of the differences is
+   significant. The large ACE gain does not carry over to datasets neither model was tuned on.
+4. **Calibration is much better out of the box on ACE.** Raw ECE falls from 0.11/0.22 to 0.025.
+   T fitted with test-split cross-validation is 1.04 (verbose) and 0.88 (short), versus 1.74 and
+   2.70 for Decision-1, so Decision-1.1 needs essentially no temperature scaling. BANKING77
+   calibration is slightly worse (ECE 0.015 → 0.024, T ≈ 1 for both).
+   ![calibration](calibration.png)
+5. **Possible ACE train contamination, and why T fitted on the calibration split is
+   misleading.**
+   - The ACE calibration split comes from the public `train.json`. Decision-1.1 scores
+     0.956 / 0.978 there but 0.837 / 0.866 on the official test file, an 11–12-point gap.
+     Decision-1's gap is 1–5 points, and BANKING77 shows no such gap for either model.
+   - This fits the hypothesis that ACE train (or close variants) was in Decision-1.1's
+     training data. It is a hypothesis, not proven.
+   - Practical consequences:
+     - Trust the sealed-test numbers.
+     - T fitted on ACE calibration (0.60 / 0.45) is biased towards sharpening. Applying it
+       makes test ECE *worse* (verbose 0.025 → 0.073, short 0.026 → 0.065), so the table
+       reports T fitted by 5-fold cross-validation on test instead.
+   - The "Calibration split vs test accuracy" table in `comparison.md` has the details.
+6. **It is faster and has far more headroom.** Request latency is 2.7× lower at p50 and 4.4×
+   lower at p95 in a same-session A/B. Each job was capped at 600 RPM on the client and four
+   jobs ran in parallel; Decision-1's limit is 9 RPM. All 8,720 benchmark requests finished in
+   about 12 minutes, where Decision-1 would need about 16 hours at 9 RPM.
+7. **Cost per request rises with many options.**
+   - The price per token is unchanged, but Decision-1.1 bills **13.8 tokens per option**
+     against 10.0 for Decision-1, because the Gemma tokenizer splits label names differently.
+   - On 77-option BANKING77 that means 35% more input tokens and $/1k requests going from
+     0.034 to 0.046. With 3 options (ACE) the cost is unchanged.
+8. **Mechanics** (all 12 probes with the same default settings as the October Decision-1 run;
+   1,286 requests, 0 errors):
+
+   | Probe | Decision-1 | Decision-1.1 |
+   |---|---|---|
+   | Billed tokens fit tokenizer | Qwen3.5-9B (67% exact) | **Gemma 4 26B-A4B (100% exact)**, 38 hidden prompt tokens |
+   | Deterministic across repeats | no (max \|ΔP\| 0.043) | **yes** (bit-identical) |
+   | Option-order sensitivity (mean TV) | 0.014 ACE / 0.004 BANKING77 | **0.000 / 0.000** |
+   | Logit grid (bf16-like quantization) | 0.125 step | none detected |
+   | Option limit | 255 accepted, 256 rejected (HTTP 400) | 255 accepted, 256 rejected (now HTTP 422 validation) |
+   | Two questions in one request (max \|ΔP\| vs alone) | 0.048 | **0.153** (more cross-question interference) |
+   | Duplicate label names (share kept by original, BANKING77) | 0.911 | 0.786 |
+   | Confidence formula / choice = argmax | Jev formula / 99.8% | Jev formula / 100% |
+   | Output tokens per answer | 1 (2 for multi-question) | 1 (2 for multi-question) |
+
+   Ask questions separately rather than combined, because combining them shifts probabilities
+   by up to 0.15.
+
+### Caveats
+
+- **Decision-1 is not rerun except for the latency A/B.** Its numbers come from the committed
+  references on the same example IDs. The split IDs were checked: 720 / 1100 / 2000 / 3080
+  overlap 100%.
+- **BANKING77 Decision-1 calibration figures are partly published values.** Its Brier score,
+  T and ECE-after-T come from the published leaderboard, because the 77-label reference
+  stores only P(gold) and P(pred).
+- **The unseen-set T is fitted in-sample**, so treat it as a diagnostic only.
+- **Probe sample sizes are small** (16 items per source). The `paraphrase` probe used 50 items
+  for Decision-1 and 16 here, so it is not compared.
+- **Benchmark-run latencies are not comparable across models.** They were measured while
+  four jobs ran in parallel. Use the A/B row for comparisons. Decision-1's 0.12 examples/s
+  reflects its 9 RPM client limit, not model speed.
+
+![reliability](reliability.png)
+![risk-coverage](risk_coverage.png)
+![latency](latency.png)
 
 ## Setup
 
@@ -19,7 +122,8 @@ and metrics.
 | Model config | `configs/models/decision-1.yaml` | `configs/models/decision-1.1.yaml` |
 | Experiment | `b1_decision1` | `b1_decision11` (same method and parameters) |
 | Probe target | `decision-1` | `decision-1.1` |
-| Foundry deployment | `Decision-1` | `Decision-1.1` (assumed name, verify before running) |
+| Foundry deployment | `Decision-1` (Microsoft-Decision-1 v1, GlobalStandard, 10 RPM) | `Decision-1.1` (Microsoft-Decision-1.1 v1, GlobalStandard, 2,250 RPM), same resource, created 2026-11-18 |
+| Model reported in responses | `microsoft-decision-1` | `microsoft-decision-1.1` |
 | Price (GlobalStandard) | $0.042 / 1M tokens | $0.042 / 1M tokens (retail API, meter "Decision 1.1 Gl 1M Tokens") |
 
 Both models use the existing `azure_foundry_decision` provider and the `systemone` probe client.
@@ -33,12 +137,12 @@ No code changes were needed, only new configs.
 | 2 | ACE, short catalog: calibration 720 + test 1100 | 1,820 | Decision-1 relied heavily on criteria descriptions (0.74 → 0.62 accuracy, T 1.65 → 2.75). Does 1.1 still need them? |
 | 3 | BANKING77, short: calibration 2000 + test 3080 | 5,080 | 77-way intent classification. Large n, so it gives the tightest confidence intervals and the clearest calibration signal. |
 | 4 | Unseen R19 items: MInDS-14, ATIS, ContractNLI | 649 | Benchmarks we never optimised on. Checks generalization and whether ACE/BANKING77 gains transfer or might come from contamination. |
-| 5 | Mechanics probes: `order`, `determinism`, `tokens`, `multi_question`, `cardinality`, `duplicate_names` (16 items) | 610 | Cheap forensics: order sensitivity, determinism, prompt and tokenizer overhead, option limit, how cost scales with the option count, and the logit grid and confidence formula. |
-| 6 | Latency A/B, ACE short dev, both models one after the other | about 2 × 130 | The October Decision-1 latencies came from another network path and aren't comparable. Both models are re-measured in the same session. |
+| 5 | Mechanics probes: all 12, with the default settings of the October Decision-1 run | 1,286 | Cheap forensics: order sensitivity, determinism, prompt and tokenizer overhead, option limit, how cost scales with the option count, and the logit grid and confidence formula. The plan was 6 probes, but the high rate limit made the full set cheap. |
+| 6 | Latency A/B, ACE short dev, both models measured in parallel from the same machine | 2 × 125 | The October Decision-1 latencies came from another network path and aren't comparable. Both models are re-measured in the same session. |
 
-That totals about 10.2k Decision-1.1 requests, around **$0.35 at $0.042/1M tokens**. Time is the
-real constraint: at the default 9 requests per minute it takes about 19 hours. If the
-Decision-1.1 deployment allows a higher RPM, raise `max_rpm` in
+In total that is about 10.8k Decision-1.1 requests (including a 20-request smoke test), costing
+**$0.41**. The plan had assumed the default 9 requests per minute, which would take about 20
+hours. The deployment allows 2,250 RPM, so `max_rpm` was raised to 600 with concurrency 8 in
 `configs/experiments/b1_decision11.yaml` and `configs/probe_targets/decision-1.1.yaml`.
 
 Decision-1 is **not** rerun for items 1–5. It is compared using the committed compact references
@@ -53,9 +157,8 @@ full predictions instead.
 
 ### Skipped
 
-- **`paraphrase` (500 requests), `letter_names`, `duplicate`, `long_options`, `question`,
-  `empty_state` probes, and R14/R18 question-type studies.** Lower value per request. Run them
-  only if the core results show a mechanics change worth chasing.
+- **R14/R18 question-type studies.** Lower value per request. Run them only if the core
+  results show a mechanics change worth chasing.
 - **C-series and R replication work (frozen-base readouts, LoRA arms, R16 local studies).**
   Those compare Decision-1 with its Qwen3.5 base. Decision-1.1 is built on Gemma 4, so the work
   doesn't carry over and would need GPU jobs.
@@ -79,10 +182,11 @@ uv run python scripts/run_experiment.py --experiment b1_decision11 --split dev -
 uv run python scripts/run_experiment.py --experiment b1_decision11 --catalog verbose short --split calibration test --allow-test
 uv run python scripts/run_experiment.py --experiment b1_decision11 --dataset banking77 --catalog short --split calibration test --allow-test
 # 4. unseen benchmarks
-uv run python scripts/compare_decision_models.py unseen --target decision-1.1
-# 5. probes
-uv run python scripts/run_probes.py --target decision-1.1 --probe order determinism tokens multi_question cardinality duplicate_names --items 16
-# 6. latency A/B (same session, one after the other)
+uv run python scripts/compare_decision_models.py unseen --target decision-1.1 --pause 0.2
+# 5. probes (all 12, defaults), then refit tokenizers including Gemma 4
+uv run python scripts/run_probes.py --target decision-1.1
+uv run --with "transformers>=4.56" python scripts/run_probes.py --target decision-1.1 --analyze-only --tokenizers Qwen/Qwen3.5-9B openai/gpt-oss-20b google/gemma-4-26B-A4B
+# 6. latency A/B (same session)
 uv run python scripts/run_latency.py --experiment b1_decision1 --catalog short --n 60 --warmup 5 --reps 2 --concurrency 1
 uv run python scripts/run_latency.py --experiment b1_decision11 --catalog short --n 60 --warmup 5 --reps 2 --concurrency 1
 # 7. compare
@@ -90,5 +194,7 @@ uv run python scripts/compare_decision_models.py compare
 ```
 
 The probe forensics fit tokenizers to the billed token counts. The defaults are Qwen3.5 and
-gpt-oss. To test the Gemma 4 tokenizer as well, add `--tokenizers <hf-id>` to the `run_probes.py`
-command.
+gpt-oss. `uv run --with transformers` adds the Gemma 4 tokenizer without changing
+`pyproject.toml` or `uv.lock`. `unseen` writes `unseen-decision-1.1.jsonl` straight into this
+folder. `compare` reads the probe artifacts from `artifacts/probes/decision-1.1/` and copies
+their summary here as `summary-decision-1.1-probes.json`.

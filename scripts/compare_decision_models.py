@@ -169,6 +169,22 @@ def full_distributions(preds: list[Prediction], labels: list[str]) -> bool:
     return all(len(p.probabilities or {}) == len(labels) for p in preds if p.ok)
 
 
+def cv_temperature(P: np.ndarray, y: np.ndarray, valid: np.ndarray, choices: np.ndarray,
+                   folds: int = 5, seed: int = 0) -> dict[str, Any]:
+    """Temperature fitted by k-fold cross-validation on the test split itself: each fold is
+    scaled with T fitted on the other folds, so no calibration/test distribution shift."""
+    parts = np.array_split(np.random.default_rng(seed).permutation(len(y)), folds)
+    Q, ts = P.copy(), []
+    for k, held in enumerate(parts):
+        fit = np.concatenate([p for j, p in enumerate(parts) if j != k])
+        fit = fit[valid[fit]]
+        t = fit_temperature(P[fit], y[fit])
+        ts.append(t)
+        Q[held] = apply_temperature(P[held], t)
+    res = evaluate(Q, y, valid, preferred=choices)
+    return {"T_median": float(np.median(ts)), "ece": res["ece"], "nll": res["nll"]}
+
+
 def score_side(test: list[Prediction], cal: list[Prediction], labels: list[str]
                ) -> dict[str, Any]:
     P, y, valid = to_arrays(test, labels)
@@ -177,12 +193,15 @@ def score_side(test: list[Prediction], cal: list[Prediction], labels: list[str]
     raw = evaluate(P, y, valid, preferred=choices)
     out: dict[str, Any] = {"full_distributions": full, "raw": raw, "T": None,
                            "calibrated": None, "calibration_n": 0,
+                           "test_cv": cv_temperature(P, y, valid, choices) if full else None,
                            "ok": np.array([c == g for c, g in zip(
                                np.where(valid, choices, -1), y, strict=True)]),
                            "nll_items": example_nll(P, y)}
     if not full:
         raw["brier"] = None  # compact reference: only P(gold) and P(predicted) are stored
     cal_ok = [p for p in cal if p.ok and p.probabilities]
+    if cal_ok:
+        out["calibration_accuracy"] = float(np.mean([p.predicted == p.gold for p in cal_ok]))
     if full and len(cal_ok) >= 30 and full_distributions(cal_ok, labels):
         Pc, yc, _ = to_arrays(cal_ok, labels)
         t = fit_temperature(Pc, yc)
@@ -387,6 +406,10 @@ def headline_rows(benches: list[dict[str, Any]], unseen: dict[str, Any] | None
             "ECE": _pair(o["raw"]["ece"], n["raw"]["ece"]),
             "T": _pair(o["T"], n["T"], 2),
             "ECE after T": _pair(o_cal.get("ece"), n_cal.get("ece")),
+            "T (test CV)": _pair((o["test_cv"] or {}).get("T_median"),
+                                 (n["test_cv"] or {}).get("T_median"), 2),
+            "ECE after T (test CV)": _pair((o["test_cv"] or {}).get("ece"),
+                                           (n["test_cv"] or {}).get("ece")),
             "AURC": _pair(o["raw"]["aurc"], n["raw"]["aurc"]),
             "acc@80": _pair(o["raw"]["acc@80"], n["raw"]["acc@80"]),
         })
@@ -404,7 +427,8 @@ def headline_rows(benches: list[dict[str, Any]], unseen: dict[str, Any] | None
                 "McNemar p": f"{p['mcnemar_p']:.2g}", "macro-F1": "-",
                 "NLL": _pair(o["nll"], n["nll"]), "ECE": _pair(o["ece"], n["ece"]),
                 "T": _pair(o["T_in_sample"], n["T_in_sample"], 2) + " (in-sample)",
-                "ECE after T": "-", "AURC": "-", "acc@80": "-",
+                "ECE after T": "-", "T (test CV)": "-", "ECE after T (test CV)": "-",
+                "AURC": "-", "acc@80": "-",
             })
     return rows
 
@@ -446,20 +470,24 @@ def plot_calibration(benches: list[dict[str, Any]], path: Path) -> None:
     for off, key, color in ((-0.3, OLD, "#8c959f"), (0.1, NEW, "#0969da")):
         s = [b["sides"][key] for b in benches]
         raw = [v["raw"]["ece"] for v in s]
-        cal = [(v["calibrated"] or v.get("calibrated_published") or {}).get("ece", np.nan)
+        cal = [(v["test_cv"] or v.get("calibrated_published") or {}).get("ece", np.nan)
                for v in s]
         a1.bar(x + off, raw, 0.2, color=color, label=f"{NAMES[key]} raw")
         a1.bar(x + off + 0.2, cal, 0.2, color=color, alpha=0.45, hatch="//",
                label=f"{NAMES[key]} after T")
-        a2.bar(x + off + 0.1, [v["T"] or np.nan for v in s], 0.4, color=color, label=NAMES[key])
-    a1.set_xticks(x, names, fontsize=8)
+        a2.bar(x + off, [v["T"] or np.nan for v in s], 0.2, color=color,
+               label=f"{NAMES[key]} T (calibration split)")
+        a2.bar(x + off + 0.2, [(v["test_cv"] or {}).get("T_median", np.nan) for v in s], 0.2,
+               color=color, alpha=0.45, hatch="//", label=f"{NAMES[key]} T (test 5-fold CV)")
+    a1.set_xticks(x + 0.0, names, fontsize=8)
     a1.set_ylabel("ECE (15 bins)")
-    a1.set_title("Expected calibration error (test)")
+    a1.set_title("ECE on test; after T = test 5-fold CV\n(Decision-1 BANKING77: published value)",
+                 fontsize=10)
     a1.legend(fontsize=7)
     a2.axhline(1.0, color="grey", lw=0.8)
     a2.set_xticks(x, names, fontsize=8)
-    a2.set_ylabel("temperature T (fit on calibration split)")
-    a2.set_title("T > 1: overconfident, T < 1: underconfident")
+    a2.set_ylabel("temperature T")
+    a2.set_title("T > 1: overconfident, T < 1: underconfident", fontsize=10)
     a2.legend(fontsize=7)
     fig.tight_layout()
     fig.savefig(path, dpi=130)
@@ -471,7 +499,7 @@ def plot_reliability(benches: list[dict[str, Any]], path: Path) -> None:
     for ax, b in zip(axes[0], benches, strict=True):
         for key, color in ((OLD, "#8c959f"), (NEW, "#0969da")):
             res = b["sides"][key]["raw"]
-            bins = [x for x in res["reliability"] if x["count"]]
+            bins = [x for x in res["reliability"] if x["count"] >= 5]
             ax.plot([x["confidence"] for x in bins], [x["accuracy"] for x in bins], "o-",
                     ms=3, color=color, label=f"{NAMES[key]} ECE={res['ece']:.3f}")
         ax.plot([0, 1], [0, 1], color="grey", lw=0.8)
@@ -564,7 +592,20 @@ def run_compare() -> int:
         md += ["## Accuracy and calibration", "", _table(headline_rows(benches, unseen)), "",
                "T and ECE after T: temperature fitted on each model's own calibration split "
                "and applied to test (lower ECE is better; T > 1 means overconfident). "
+               "T (test CV): 5-fold cross-validated temperature fitted on the test split itself "
+               "(median T over folds; ECE of the held-out folds), which removes any "
+               "calibration/test distribution shift. "
                "Unseen-benchmark T is fitted in-sample (diagnostic only).", ""]
+    if benches:
+        md += ["### Calibration split vs test accuracy", "", _table([{
+            "benchmark": bench_name(b), "model": NAMES[k],
+            "calibration acc": b["sides"][k].get("calibration_accuracy"),
+            "test acc": b["sides"][k]["raw"]["accuracy"],
+            "gap": (b["sides"][k].get("calibration_accuracy") or np.nan)
+            - b["sides"][k]["raw"]["accuracy"]}
+            for b in benches for k in (OLD, NEW)]), "",
+            "Calibration splits are derived from each dataset's public train file; test is the "
+            "official test file.", ""]
     for b in benches:
         if b["decision1_source"] == "reference" and not b["sides"][OLD]["full_distributions"]:
             md.append(f"- {bench_name(b)}: Decision-1 Brier, T and ECE after T are the published "
@@ -598,7 +639,8 @@ def run_compare() -> int:
             "examples/s": v["examples_per_s"], "started": s["started_at"]}
             for k, s in lat.items() for c, v in s["by_concurrency"].items()]), ""]
     if probes:
-        md += ["## Mechanics probes (16 items per source)", "", _table(probes), ""]
+        md += ["## Mechanics probes (default probe settings, as in the Decision-1 run)", "",
+               _table(probes), ""]
     md += ["## Spend (Decision-1.1 unless noted)", "",
            _table([{"item": k, "USD": round(v, 4)} for k, v in spend.items()]), ""]
     (OUT / "comparison.md").write_text("\n".join(md), encoding="utf-8")
@@ -627,7 +669,7 @@ def run_compare() -> int:
         plot_risk_coverage(benches, OUT / "risk_coverage.png")
     if lat:
         plot_latency(lat, OUT / "latency.png")
-    print((OUT / "comparison.md").read_text(encoding="utf-8"))
+    print(f"wrote {OUT / 'comparison.md'} (total Decision-1.1 spend ${spend['total']:.4f})")
     return 0
 
 
