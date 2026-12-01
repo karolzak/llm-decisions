@@ -106,6 +106,23 @@ CSV: one `p:<option>` column per option (`id,gold,p:low,p:medium,p:high`), or `p
 > Decision-1's API also returns a `confidence` field, but it is the normalised margin
 > `(p_max − 1/K) / (1 − 1/K)`, not a probability. Pass its `probabilities` instead.
 
+**No logits needed.** Hosted decision APIs (Decision-1, the OpenAI Decisions API) return
+probabilities, not logits. That is enough. `log p_k = z_k − logsumexp(z)`. Every option is
+shifted by the same constant, and softmax ignores a shared constant. So
+`softmax(log p / T) = softmax(z / T)` exactly. Decision-1's probabilities are a plain
+softmax over its logits ([probe finding 2](results/2026-10-20-decision1-probes/README.md)).
+What matters is how the probabilities are stored. On ACE (fit on calibration, test ECE):
+
+| Stored as | T (short) | Test ECE, short (raw 0.222) | Test ECE, verbose (raw 0.106) |
+|---|---|---|---|
+| every option, 4+ decimals | 2.75 | 0.039 | 0.065 |
+| every option, 3 decimals | 2.89 | 0.035 | 0.066 |
+| every option, 2 decimals (~20% become 0) | 4.52 | 0.075 | 0.076 |
+| top option only, Platt | – | 0.051 | 0.039 |
+
+Keep every option's probability at 4 or more decimals. If you log only the top option, use
+top-label mode: for automate-or-escalate it works as well.
+
 ### Collecting predictions
 
 `collect` sends each row to a decision API and writes the format above (resumable: re-running
