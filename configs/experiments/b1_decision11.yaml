@@ -1,0 +1,14 @@
+id: b1_decision11
+description: Microsoft-Decision-1.1 on Azure AI Foundry (systemone choice question); same request as b1_decision1.
+leaderboards: [product]
+dataset: ace
+label_catalogs: [short, verbose]
+method:
+  type: azure_foundry_decision
+  model: decision-1.1
+  params:
+    include_descriptions: true
+run:
+  concurrency: 4
+  max_rpm: 9          # keep below your deployment's requests/min limit; raise if Decision-1.1 allows more
+  max_retries: 12
