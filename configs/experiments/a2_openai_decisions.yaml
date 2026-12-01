@@ -5,12 +5,12 @@ dataset: ace
 label_catalogs: [short, verbose]
 method:
   type: openai_decisions
-  model: gpt-6-luna-openai   # OpenAI platform; Azure returns 404 for /openai/v1/decisions
+  model: gpt-6-luna-openai   # OpenAI platform; the Azure variant is a2az_azure_openai_decisions
   params:
     include_descriptions: true
 run:
   concurrency: 8
 enabled: false
 notes: >-
-  Not served by Azure OpenAI/Foundry (preflight 2026-10-12: HTTP 404). Needs OPENAI_API_KEY
-  for the OpenAI platform, or switch `model` to an Azure model config once Azure supports it.
+  OpenAI platform variant; needs OPENAI_API_KEY. Azure serves the same API since 2026-11
+  (it was 404 on 2026-10-12): see a2az_azure_openai_decisions.

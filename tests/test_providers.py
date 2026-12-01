@@ -92,8 +92,11 @@ def test_openai_decisions_body_and_parse(ctx, monkeypatch):
                                          "probabilities": [{"value": "gamma", "probability": .9},
                                                            {"value": "beta", "probability": .1}],
                                          "confidence": .85}],
-                            "usage": {"input_tokens": 10}})
+                            "usage": {"input_tokens": 10,
+                                      "input_tokens_details": {"cached_tokens": 4,
+                                                               "cache_write_tokens": 6}}})
     assert res.predicted == "gamma" and res.probabilities["gamma"] == 0.9
+    assert res.usage.cached_tokens == 4 and res.usage.cache_write_tokens == 6
     refusal = m.parse_response({"answers": [{"type": "refusal", "name": "pick"}]})
     assert refusal.error == "refusal"
 

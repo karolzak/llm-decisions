@@ -90,6 +90,10 @@ class Settings(BaseSettings):
     def decision1_url(self) -> str:
         return f"{self.ai_endpoint}/providers/microsoft/v1/systemone"
 
+    @property
+    def azure_openai_decisions_url(self) -> str:
+        return self.openai_base_url + "decisions"
+
 
 @lru_cache
 def get_settings() -> Settings:

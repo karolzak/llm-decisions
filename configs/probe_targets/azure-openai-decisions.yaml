@@ -1,0 +1,10 @@
+name: azure-openai-decisions
+kind: openai_decisions
+description: Azure OpenAI Decisions API on a gpt-6-luna deployment (Entra ID).
+url: settings:azure_openai_decisions_url
+auth: entra
+model: gpt-6-luna   # Azure deployment name (configs/models/gpt-6-luna-decisions.yaml)
+max_options: 255    # documented choice limit (2-255)
+concurrency: 4
+max_rpm: 60         # conservative; raise to the deployment's requests/min limit
+max_retries: 12
