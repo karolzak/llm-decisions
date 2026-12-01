@@ -34,14 +34,15 @@ reported separately and never ranked against each other.
 | text-embedding-3-large | Azure OpenAI | S1: label similarity (zero-shot), centroid / kNN / logistic regression (supervised) |
 | gpt-oss-20b | Open weights (Hugging Face), bf16 on one 80 GB GPU via Azure ML | C1–C9 readouts (reasoning effort `low`) |
 | Qwen3.5-9B / Qwen3.5-2B | Open weights, bf16 via Azure ML | R2 frozen readout (9B is Decision-1's base); R3 LoRA training arms (2B); R9–R24 LoRA-trained 9B replicas |
-| GPT-6 Luna Decisions API | OpenAI platform | A2: implemented but disabled (not served by Azure yet) |
+| GPT-6 Luna Decisions API | OpenAI platform; Azure OpenAI (`/openai/v1/decisions` on the `gpt-6-luna` deployment) | A2: OpenAI platform, disabled (no key); A2az: Azure, state + options → probability per option |
 
 ## Experiments
 
 | ID | What it does | Supervision |
 |---|---|---|
 | A1 / A1v | GPT-6 Luna generates the label (A1v adds a verbalized confidence) | zero-shot |
-| A2 | OpenAI Decisions API on GPT-6 Luna: **disabled**, Azure returns 404 | zero-shot |
+| A2 | OpenAI Decisions API on GPT-6 Luna (OpenAI platform): **disabled**, no key | zero-shot |
+| A2az | The same Decisions API served by Azure OpenAI on the `gpt-6-luna` deployment | zero-shot |
 | A3 | Logprob readout on GPT-6 Luna: **infeasible**, reasoning models reject logprobs | – |
 | B1 | Microsoft-Decision-1 choice question | zero-shot |
 | S1 | Embeddings: label similarity; centroid, kNN, logistic regression (also per field) | zero-shot / supervised |
@@ -71,7 +72,8 @@ Results:
 - [Decision-1 probes](docs/results/2026-10-20-decision1-probes/README.md);
 - [frozen base and training arms](docs/results/2026-10-21-replication/README.md);
 - [question types, shared state, paraphrases, option order](docs/results/2026-10-22-question-types/README.md);
-- [unseen benchmarks, scale, seeds, domain breadth, RL objective and synthetic data](docs/results/2026-10-23-unseen/README.md).
+- [unseen benchmarks, scale, seeds, domain breadth, RL objective and synthetic data](docs/results/2026-10-23-unseen/README.md);
+- [Azure OpenAI Decisions API (A2az): mechanics probes and benchmarks](docs/results/2026-12-01-azure-openai-decisions/README.md).
 
 ## Datasets
 
@@ -97,7 +99,8 @@ New datasets need only a YAML config: see [docs/setup.md](docs/setup.md#adding-a
 | Part 1 | ACE | BANKING77 |
 |---|---|---|
 | GPT-6 Luna (best variant) | 0.707 | 0.829 |
-| Microsoft-Decision-1 (best catalog) | **0.741** | **0.870** |
+| Microsoft-Decision-1 (best catalog) | 0.741 | **0.870** |
+| GPT-6 Luna Decisions API on Azure (A2az, short) | **0.862** | 0.779 |
 | Embeddings + logistic regression (supervised) | 0.844 | 0.944 |
 
 | Part 2 (gpt-oss-20b) | ACE | BANKING77 |
@@ -109,8 +112,12 @@ New datasets need only a YAML config: see [docs/setup.md](docs/setup.md#adding-a
 | C7 early-exit head (supervised) | 0.931 | 0.908 |
 
 **Findings.**
-- **Decision-1** is the best zero-shot product on both datasets, and on BANKING77 its
-  probabilities are calibrated out of the box (not on ACE, where it is overconfident).
+- **Decision-1** is the best zero-shot product on BANKING77, where its probabilities are
+  calibrated out of the box (not on ACE, where it is overconfident).
+- **The Azure OpenAI Decisions API (A2az)** is the best zero-shot product on ACE (0.862, well
+  calibrated) but trails on BANKING77 (0.779). Its probabilities are rounded to 0.01, depend
+  on option order, vary between identical calls and are sometimes refused
+  ([details](docs/results/2026-12-01-azure-openai-decisions/README.md)).
 - **Within gpt-oss-20b**, a one-pass readout nearly matches generation on intent routing (at
   1/8 of the latency), but collapses on compliance, which needs reasoning.
 - **The decision is already in the mid-layer activations:** a linear head trained on them

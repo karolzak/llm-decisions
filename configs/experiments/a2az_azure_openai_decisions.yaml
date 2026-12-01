@@ -9,8 +9,8 @@ method:
   params:
     include_descriptions: true
 run:
-  concurrency: 4
-  max_rpm: 60         # conservative; raise to the deployment's requests/min limit
+  concurrency: 8
+  max_rpm: 400        # our deployment: GlobalStandard, 500 capacity units (500K TPM)
   max_retries: 12
 notes: >-
   Azure counterpart of a2_openai_decisions. Azure serves /openai/v1/decisions on gpt-6-luna

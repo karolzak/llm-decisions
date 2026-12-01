@@ -22,7 +22,8 @@ training was done, and we could not reproduce that part.
 - **What is public:** Microsoft says only that Decision-1 is Qwen3.5-9B "post-trained for fast,
   single-pass decision scoring".
 - **What we tested:** only Decision-1. Jev and the OpenAI Decisions API were not tested because
-  we had no API keys.
+  we had no API keys. A later study of the OpenAI Decisions API on Azure is in
+  [results/2026-12-01-azure-openai-decisions](results/2026-12-01-azure-openai-decisions/README.md).
 - **How we tested it:**
   1. **About 2,000 deliberately altered requests to the API.** We reordered, renamed and
      duplicated options, changed the question, sent empty inputs, used 2–256 options and put
@@ -185,6 +186,9 @@ a likely finding rather than a firm one.
 - Whether BANKING77's own training data was in its training. The gains on unseen sets show this
   can't be the whole explanation.
 - Whether Jev and the OpenAI Decisions API work the same way.
+  - The OpenAI Decisions API on Azure does not: its probabilities sit on a 0.01 grid rather
+    than a softmax, it depends on option order, varies between identical calls and sometimes
+    refuses ([results/2026-12-01-azure-openai-decisions](results/2026-12-01-azure-openai-decisions/README.md)).
   - Jev's documentation says it reads the state once, answers all questions in parallel,
     allows up to 255 options, leans slightly toward the first option and is trained with
     reinforcement learning for calibrated decisions.

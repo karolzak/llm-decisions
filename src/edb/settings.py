@@ -36,7 +36,7 @@ class Settings(BaseSettings):
     azure_openai_base_url: str | None = None
     azure_ai_endpoint: str | None = None
 
-    # Direct OpenAI platform access (OpenAI Decisions API is not served by Azure yet).
+    # Direct OpenAI platform access (A2: OpenAI Decisions API; Azure serves it as A2az).
     openai_api_key: str | None = Field(default=None, repr=False)
     openai_base_url_direct: str = "https://api.openai.com/v1/"
     # TypeSafe (Jev) API key, only for probing Jev (configs/probe_targets/jev.yaml).

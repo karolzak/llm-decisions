@@ -35,6 +35,12 @@ The illustrative `confidence` values fit the Decision-1 formula `(p_max − 1/K)
 
 **live-test:** does this formula hold on real outputs?
 
+**Result:** it holds for every choice answer (within the 0.01 rounding), and for 2-level score
+questions. Score questions with 3–10 levels use a distance-aware version of the same idea:
+`confidence = max(0, 1 − E|X − mode| / E|U − median(U)|)`, where X is the returned level
+distribution and U is uniform over the levels. All 1,839 answers in our probes fit within 0.01
+(see [README.md](README.md), finding 3).
+
 ## Differences between Azure and the OpenAI platform (as documented)
 
 | Feature | OpenAI platform | Azure (Learn page) | Status |
@@ -42,12 +48,12 @@ The illustrative `confidence` values fit the Decision-1 formula `(p_max − 1/K)
 | Endpoint | `https://api.openai.com/v1/decisions` | `https://<resource>.openai.azure.com/openai/v1/decisions` | documented |
 | `model` | model name `gpt-6-luna` | deployment name | documented |
 | `input` as string / user messages with `input_text` and `input_image` | yes | yes | documented |
-| `input_json` content parts (≤256 KiB, ≤10,000 values, ≤32 levels deep) | yes | not mentioned | **live-test** |
-| Conversation history (assistant, function_call / function_call_output, custom tool items) | yes | not mentioned | **live-test** |
-| Developer / system messages | yes | not mentioned | **live-test** |
-| Prompt caching (implicit breakpoint at end of `input`, `prompt_cache_key`, `prompt_cache_options.mode=explicit`, `prompt_cache_breakpoint`) | yes; prefix ≥1,024 tokens; question content never cached; TTL 30 min (12 h option) | not mentioned | **live-test** |
-| Images in question `instructions` | yes | not mentioned | not tested |
-| `safety_identifier` | yes | not mentioned | not tested |
+| `input_json` content parts (≤256 KiB, ≤10,000 values, ≤32 levels deep) | yes | not mentioned | **live-test: works** |
+| Conversation history (assistant, function_call / function_call_output, custom tool items) | yes | not mentioned | **live-test: works** |
+| Developer / system messages | yes | not mentioned | **live-test: works** (both obeyed) |
+| Prompt caching (implicit breakpoint at end of `input`, `prompt_cache_key`, `prompt_cache_options.mode=explicit`, `prompt_cache_breakpoint`) | yes; prefix ≥1,024 tokens; question content never cached; TTL 30 min (12 h option) | not mentioned | **live-test: works** as documented |
+| Images in question `instructions` | yes | not mentioned | **live-test: works** |
+| `safety_identifier` | yes | not mentioned | **live-test: accepted** |
 | "About 10x faster than the Responses API" | claimed | no speed claim | measured here |
 | Usage API `GET /v1/organization/usage/decisions` | yes | no (use Azure Monitor / Cost Management) | documented |
 | ZDR, HIPAA, data residency | yes | Azure data-handling terms apply | documented |
@@ -64,6 +70,9 @@ The illustrative `confidence` values fit the Decision-1 formula `(p_max − 1/K)
 | Cacheable prefix | ≥ 1,024 tokens; up to 4 cache breakpoints written per request |
 
 **live-test:** 255/256 choices, 400/401 questions and 10/11 levels on Azure.
+
+**Result:** all enforced exactly as documented, each with an HTTP 400 just past the limit.
+Duplicate choice values and duplicate question names are rejected too.
 
 ## Pricing
 
@@ -86,6 +95,10 @@ Sources: [oai-guide] (Pricing and availability), [oai-pricing], [az-prices] (que
   encodes this assumption.
 - **live-test:** check whether `usage.output_tokens` is 0 and whether the hidden prompt overhead
   shows up in `input_tokens`.
+  - **Result:** `output_tokens` is always 0. About 117 hidden tokens show up in `input_tokens`,
+    and cache reads and writes are reported (`cached_tokens`, `cache_write_tokens`).
+  - We could not see the actual Azure invoice lines for these calls, so the rates remain an
+    assumption.
 - **The main cost difference from Decision-1 is the input price.** The Decisions API costs
   about **2.4x** Decision-1 per input token ($0.10 vs $0.042), before any difference in hidden
   prompt overhead.
