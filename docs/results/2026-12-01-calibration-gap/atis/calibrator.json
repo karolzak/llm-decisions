@@ -1,0 +1,23 @@
+{
+  "format": "edb.calgap/1",
+  "method": "none",
+  "params": {},
+  "labels": [
+    "abbreviation",
+    "aircraft",
+    "airfare",
+    "airline",
+    "airport",
+    "capacity",
+    "city",
+    "distance",
+    "flight",
+    "flight_no",
+    "ground_fare",
+    "ground_service",
+    "meal",
+    "quantity"
+  ],
+  "n_fit": 238,
+  "mode": "top-label"
+}

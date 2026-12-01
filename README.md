@@ -111,6 +111,9 @@ New datasets need only a YAML config: see [docs/setup.md](docs/setup.md#adding-a
 **Findings.**
 - **Decision-1** is the best zero-shot product on both datasets, and on BANKING77 its
   probabilities are calibrated out of the box (not on ACE, where it is overconfident).
+  - To measure and close that gap on your own labelled data:
+    [docs/calibration-gap.md](docs/calibration-gap.md) (validation on Decision-1 outputs:
+    [2026-12-01-calibration-gap](docs/results/2026-12-01-calibration-gap/README.md)).
 - **Within gpt-oss-20b**, a one-pass readout nearly matches generation on intent routing (at
   1/8 of the latency), but collapses on compliance, which needs reasoning.
 - **The decision is already in the mid-layer activations:** a linear head trained on them
@@ -145,9 +148,11 @@ Full results, calibration metrics, latency and cost:
 README.md               this overview
 exp-plan.md             original experiment plan and hypotheses (H1–H6)
 presentation.html       slide deck for the team (open in a browser; arrow keys to navigate)
+.github/skills/         agent skills (calibration-gap: guided calibration check on your data)
 docs/
   summary.md            how decision models work under the hood: findings, rated by certainty
   methods.md            how every method works, one diagram per experiment
+  calibration-gap.md    measure and close a decision model's calibration gap on your labels
   replication.md        R-series: probes, frozen-base comparison, training arms, findings F1–F31
   setup.md              install, .env, workflow, outputs, adding a dataset
   azure-ml.md           running the C-series as Azure ML GPU jobs
@@ -168,6 +173,7 @@ src/edb/
   training/             LoRA, decision corpus (Hugging Face and local sources), training loop
                         (CE / Brier / KL / RL objectives, augmentations, checkpoints)
   calibration/          metrics (accuracy, NLL, Brier, ECE, AURC) and temperature scaling
+  calgap/               calibration-gap toolkit: collect, diagnose, fit, apply (python -m edb.calgap)
   runners/              resumable prediction runner, latency benchmark, Azure ML submission
   reporting/            leaderboards, reliability and risk-coverage plots, markdown reports
 scripts/                prepare_data, run_preflight, run_experiment, run_latency, build_cascade,
@@ -176,6 +182,7 @@ scripts/                prepare_data, run_preflight, run_experiment, run_latency
                         compare_runs, train_decider, replication_report, probe_question_types,
                         r14_question_types, r16_shared_state, r18_option_order,
                         r19_unseen_eval, synth_routing, migrate_manifests
+                        calgap_validate (calibration-gap toolkit on saved Decision-1 outputs)
 infra/aml/              Azure ML job entry point, pinned requirements, optional setup scripts
 tests/                  unit tests (incl. every gpt-oss readout on a tiny random gpt-oss model)
 data/synthetic/         generated training data read by Azure ML jobs (R24; committed)
