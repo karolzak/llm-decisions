@@ -69,8 +69,11 @@ with the best; the unseen rows have no significant difference, so none is bold.
   - A2az refused half or more of the requests with 16, 77 or 255 meaningless option names
     (22 of 33); D1 and D1.1 never refused.
   - D1.1 is bit-identical across repeats.
-  - D1.1 loses accuracy when the deciding text sits at the end of long option descriptions
-    (0.375 vs 0.938 for D1, n = 16).
+  - D1.1 loses deciding text that is both the last text in an option description and more than
+    ~1,000 tokens from the option's id. On 48 items it scores 0.50, vs 0.96 for D1 (the probe's
+    16 items: 0.375 vs 0.938). The cause is not truncation: the cliff matches Gemma 4's
+    1,024-token sliding attention window, and a short closing line fixes it
+    ([root cause](long-options-root-cause.md)).
 
 ## Which model when
 
@@ -79,7 +82,7 @@ with the best; the unseen rows have no significant difference, so none is bold.
 | Few-option decisions that need reasoning (ACE-like compliance) | **D1.1** (A2az ties on accuracy) | Same accuracy as A2az at about 2.5× lower list cost, 2.3–2.5× lower p50 and 20–24× lower p95. Also deterministic, never refuses, and returns full-resolution probabilities. |
 | Many-option intent routing (BANKING77-like) | **D1** | Highest accuracy (0.870), best calibration (ECE 0.015, the only small ECE in the comparison) and lowest AURC (0.031). Its tokenizer is also cheaper than D1.1's on label names. |
 | Simple routing on new domains (MInDS-14, ATIS, ContractNLI) | **D1 or D1.1** | All three tie on accuracy, and no model is uniformly better calibrated. A2az costs 3–4× more and has worse smoothed NLL on ATIS. |
-| Long option descriptions with the deciding text late | **D1** or A2az, not D1.1 | D1.1 scores 0.375 vs 0.938 (D1) and 0.875 (A2az), n = 16. Moving the deciding text to the start fixes D1.1 (0.938). |
+| Option descriptions over ~1,000 tokens whose deciding text comes last | **D1**, or restructure the descriptions for D1.1 | D1.1 scores 0.50 on 48 items vs 0.96 for D1 (A2az: 0.875 on the probe's 16). Any of these restores D1.1 to 0.92–0.98: the deciding text in the first ~900 tokens, a short closing line after it, or the option id restated next to it ([root cause](long-options-root-cause.md)). This repo's catalogs use at most 21 tokens per description. |
 | Many questions per request | **D1 or D1.1** | Each extra short yes/no question bills about 21 tokens (A2az about 146). 100 questions take 1.6–1.7× the latency of 1 question (A2az 4.5×). Note the limits: 255 questions for D1/D1.1, 400 for A2az. |
 | Abstention, selective prediction | **D1.1** on ACE, **D1** on BANKING77 | acc@90% coverage: ACE short 0.903 (D1.1) vs 0.894 (A2az) vs 0.639 (D1); BANKING77 0.910 (D1) vs 0.892 vs 0.826. |
 | Azure OpenAI platform features (prompt caching, message arrays, empty instructions, more than 255 questions) | **A2az** | Only A2az supports them. Budget for refusals, order sensitivity (5% of ACE choices flip when the options are reordered) and the latency tail. |
@@ -159,7 +162,8 @@ The two studies left these gaps. Each was filled with one method for all three m
 - **A2az pricing is an assumption, unverified on Azure billing.** It assumes the gpt-6-luna
   input meter ($0.10 per 1M tokens) with output tokens free.
 - **Small mechanics samples.**
-  - Long options: n = 16 per condition.
+  - Long options: n = 16 per condition in the standard probe. The D1.1 drop was re-tested on 48
+    items with 21 variants ([root cause](long-options-root-cause.md)).
   - Extended-probe refusal counts: 3–12 calls per option count.
   - Treat these as directional.
 - **A2az probe comparability.** The A2az extended probes come from the Azure study. They use
@@ -178,7 +182,9 @@ The two studies left these gaps. Each was filled with one method for all three m
 | A2az on the unseen sets | 649 | 0.014 |
 | D1 extended probes (small profile) | 63 | 0.004 |
 | D1.1 extended probes (full profile) | 129 | 0.009 |
-| **total** | 841 | **0.027** |
+| D1.1 long-options diagnosis | 1,008 | 0.270 |
+| D1 long-options controls | 96 | 0.027 |
+| **total** | 1,945 | **0.324** |
 
 Each extended-probe run also sent one warm-up request, not counted above (well under $0.001).
 
@@ -189,9 +195,13 @@ Each extended-probe run also sent one warm-up request, not counted above (well u
 uv run python scripts/compare_models.py unseen --target azure-openai-decisions
 uv run python scripts/decision_extended_probes.py --target decision-1.1
 uv run python scripts/decision_extended_probes.py --target decision-1 --profile small
+uv run python scripts/long_options_diagnosis.py --target decision-1.1 --rpm 60
+uv run python scripts/long_options_diagnosis.py --target decision-1 --rpm 9 --variants end_150 none_150
 
-# regenerate every table, metrics.json and chart in this folder (offline)
+# regenerate the comparison tables, metrics.json and charts in this folder (offline)
 uv run python scripts/compare_models.py
+# regenerate long-options-diagnosis.json and .png from the git-ignored probe records
+uv run python scripts/long_options_diagnosis.py --analyze-only
 ```
 
 **Regeneration inputs.** Regeneration reads these committed files:

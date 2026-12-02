@@ -102,7 +102,9 @@ Each step is rated below by how sure we are.
 - **Tokenizer:** it uses Qwen3.5's tokenizer, with only about 21 tokens of hidden prompt. So it
   was trained on a compact format, not steered by long instructions.
 - **Long option descriptions are read in full.** We tested up to about 1,650 tokens per option,
-  and facts at the very end were still used.
+  and facts at the very end were still used. (Decision-1.1 misses a fact that ends a description
+  over ~1,000 tokens long:
+  [root cause](results/2026-12-02-decision-models-comparison/long-options-root-cause.md).)
 - **Several questions in one request share the state.**
   - The state is billed once; each extra question adds only its own tokens.
   - The same question asked twice in one request gets bit-identical answers.

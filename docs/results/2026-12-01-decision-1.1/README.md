@@ -121,10 +121,18 @@ Paired bootstrap CIs (2,000 resamples) and exact McNemar tests:
    | Long option descriptions (~1.6K tokens each, n = 16): accuracy with the intent at the start / end | 0.94 / 0.94 | 0.94 / **0.375** |
 
    Ask questions separately rather than combined, because combining them shifts probabilities
-   by up to 0.15. Keep the deciding text near the start of long option descriptions:
-   Decision-1.1 bills the whole description but falls to near the 4-option chance rate (0.25)
-   when the deciding text comes after ~1.6K tokens of filler. Decision-1 and Azure OpenAI
-   Decisions (0.875) keep reading it. At ~450 tokens per description it was still 0.94.
+   by up to 0.15.
+
+   Long option descriptions are billed and read in full, but Decision-1.1 loses deciding text
+   that is both more than ~1,000 tokens after its option's id and the last text in the option.
+   - On 48 items that condition scores 0.50 (the probe's 16 items: 0.375), vs 0.96 for
+     Decision-1. Up to ~880 tokens it scores 0.94–0.96.
+   - The same text at the same distance, followed by more of the option's own text, scores
+     0.94–0.98. Restating the option id next to it scores 0.92.
+   - The cliff matches Gemma 4's 1,024-token sliding attention window. It is not truncation.
+   - Keep deciding text in the first ~900 tokens of a description, or end long descriptions
+     with a short closing line. This repo's catalogs use at most 21 tokens per description.
+   - Root cause: [long-options-root-cause.md](../2026-12-02-decision-models-comparison/long-options-root-cause.md).
 
    The hidden-template row uses the same method for both models. The `tokens` probe varies
    only the state. For each state it subtracts the best tokenizer's count of the state from the

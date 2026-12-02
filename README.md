@@ -122,7 +122,10 @@ New datasets need only a YAML config: see [docs/setup.md](docs/setup.md#adding-a
   0.741. Its ACE ECE drops from 0.11–0.22 to about 0.025, which is moderate, and temperature
   scaling doesn't lower it further. On BANKING77 its accuracy falls to 0.839, so Decision-1 is
   still best there (0.870)
-  ([details](docs/results/2026-12-01-decision-1.1/README.md)).
+  ([details](docs/results/2026-12-01-decision-1.1/README.md)). It misses deciding text that
+  ends an option description more than ~1,000 tokens long (0.50 vs 0.96 for Decision-1); this
+  repo's catalogs stay below 25 tokens
+  ([root cause](docs/results/2026-12-02-decision-models-comparison/long-options-root-cause.md)).
 - **The Azure OpenAI Decisions API (A2az)** ties Decision-1.1 on ACE (0.862 vs 0.866,
   McNemar p = 0.71; ECE 0.026 short, 0.054 verbose) but trails on BANKING77 (0.779). Its
   probabilities are rounded to 0.01, depend on option order, vary between identical calls and
