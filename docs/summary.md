@@ -143,6 +143,14 @@ Compared with Qwen3.5-9B run without any extra training:
   - **In practice:** its probabilities can drive an automate-or-escalate threshold on routing
     tasks like BANKING77. On compliance-style tasks, recalibrate them on your own labelled
     data first.
+  - **Checking your own data:** [calibration-gap.md](calibration-gap.md) measures the gap on
+    a labelled sample, tests fixes out of fold and picks thresholds. On these outputs it
+    reproduces the T values above, finds MInDS-14's underconfidence within sampling noise,
+    and finds no reliable fix for ATIS at 238 items
+    ([validation](results/2026-12-01-calibration-gap/README.md)). The gap depends on the
+    model version: Decision-1.1 and the Azure OpenAI Decisions API have raw ACE ECE of about
+    0.026 with short labels, against Decision-1's 0.22. So re-check whenever the model
+    changes.
 
 **What it does not appear to add:** robustness to rewording the question. Rewording flipped
 6.7% of Decision-1's ACE decisions against 2.7% for the base (50 items per dataset), so this is

@@ -1,0 +1,12 @@
+{
+  "cases": [
+    "ace_short",
+    "ace_verbose",
+    "banking77",
+    "minds14",
+    "atis",
+    "contractnli"
+  ],
+  "reps": 50,
+  "seconds": 71.4
+}

@@ -1,0 +1,15 @@
+{
+  "format": "edb.calgap/1",
+  "method": "temperature",
+  "params": {
+    "T": 1.604680424294505
+  },
+  "labels": [
+    "contradiction",
+    "entailment",
+    "neutral"
+  ],
+  "n_fit": 201,
+  "mode": "full",
+  "input_mode": "full"
+}
