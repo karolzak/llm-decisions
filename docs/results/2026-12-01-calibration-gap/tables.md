@@ -6,7 +6,7 @@ Written by `scripts/calgap_validate.py`; see `README.md` for the discussion.
 
 | Dataset | n | K | mode | Acc | ECE [95% CI] | noise p95 | T [95% CI] | Verdict | Recommended | ECE after (OOF) | Loss raw → after (OOF) | Decision bias (OOF acc) | Published acc / ECE / T |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| ace_short | 720 | 3 | full | 0.629 | 0.233 [0.201, 0.267] | 0.040 | 2.75 [2.50, 3.05] | overconfident, large | `temperature` | 0.078 | nll 1.143 → 0.803 | dirichlet (0.894) | 0.619 / 0.222 / 2.75 |
+| ace_short | 720 | 3 | full | 0.629 | 0.233 [0.201, 0.267] | 0.040 | 2.75 [2.50, 3.05] | overconfident, very large | `temperature` | 0.078 | nll 1.143 → 0.803 | dirichlet (0.894) | 0.619 / 0.222 / 2.75 |
 | ace_verbose | 720 | 3 | full | 0.792 | 0.098 [0.082, 0.133] | 0.041 | 1.65 [1.48, 1.85] | overconfident, large | `temperature` | 0.106 | nll 0.632 → 0.569 | dirichlet (0.924) | 0.741 / 0.106 / 1.65 |
 | banking77 | 2000 | 77 | top-label | 0.847 | 0.019 [0.015, 0.037] | 0.025 | 1.10 [1.00, 1.20] | no significant direction, small (noise) | `none` | 0.019 | logloss_top 0.303 → 0.303 | – | 0.870 / 0.015 / 1.02 |
 | minds14 | 210 | 14 | full | 0.971 | 0.037 [0.029, 0.061] | 0.044 | 0.71 [0.48, 0.87] | underconfident, moderate (noise) | `none` | 0.037 | nll 0.110 → 0.110 | – | 0.971 / 0.036 / 0.71 |
@@ -85,4 +85,4 @@ Random subsets of the calibration split; temperature (top-label temperature for 
 | banking77 | 400 | 50 | 12% | 1.01 / 1.11 / 1.27 | 0.015 | 0.014 / 0.019 / 0.030 | 78% |
 | banking77 | 2000 | 1 | 0% | 1.10 / 1.10 / 1.10 | 0.015 | 0.019 / 0.019 / 0.019 | 100% |
 
-Run time 1.5 min.
+Run time 1.4 min.

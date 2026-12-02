@@ -111,9 +111,6 @@ New datasets need only a YAML config: see [docs/setup.md](docs/setup.md#adding-a
 **Findings.**
 - **Decision-1** is the best zero-shot product on both datasets, and on BANKING77 its
   probabilities are calibrated out of the box (not on ACE, where it is overconfident).
-  - To measure and close that gap on your own labelled data:
-    [docs/calibration-gap.md](docs/calibration-gap.md) (validation on Decision-1 outputs:
-    [2026-12-01-calibration-gap](docs/results/2026-12-01-calibration-gap/README.md)).
 - **Within gpt-oss-20b**, a one-pass readout nearly matches generation on intent routing (at
   1/8 of the latency), but collapses on compliance, which needs reasoning.
 - **The decision is already in the mid-layer activations:** a linear head trained on them
@@ -138,6 +135,11 @@ New datasets need only a YAML config: see [docs/setup.md](docs/setup.md#adding-a
     (real and synthetic, 199 domains), 5× the training and an RL objective did not close that
     gap.
   - See [docs/replication.md](docs/replication.md#can-we-replicate-decision-1-on-qwen35-9b).
+- **Calibration on your own data:** whether a decision model's probabilities can be trusted
+  depends on the task and the model version, so check before setting thresholds.
+  [docs/calibration-gap.md](docs/calibration-gap.md) measures the gap on a labelled sample,
+  tests fixes out of fold and picks automate-or-escalate thresholds (validation on Decision-1
+  outputs: [2026-12-01-calibration-gap](docs/results/2026-12-01-calibration-gap/README.md)).
 
 Full results, calibration metrics, latency and cost:
 [docs/results/2026-10-14-c-series-banking77](docs/results/2026-10-14-c-series-banking77/README.md).

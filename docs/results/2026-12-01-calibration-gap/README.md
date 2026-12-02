@@ -12,9 +12,11 @@ check, on the repo's saved Decision-1 outputs, whether it:
 3. says how many labels a team needs.
 
 **Answer.** Yes to 1 and 2 for calibration, with one caveat for thresholds; about 200 labels
-for a moderate gap.
+for a large gap like ACE verbose (ECE ≈ 0.1), fewer for a very large one.
 
-- It reproduces the published ECE and T exactly, and the recommended fix transfers: ACE test
+- It reproduces the published numbers exactly, each on the split it was published on: the
+  fitted T on the calibration split (ACE 2.75 / 1.65, §1) and the raw ECE on the test split
+  (ACE 0.222 / 0.106, BANKING77 0.015, §2). The recommended fix transfers: ACE test
   ECE 0.222 → 0.039 (short labels) and 0.106 → 0.065 (with descriptions). On BANKING77 it
   says no fix is needed, and every fix is indeed slightly worse on test.
 - It refines two published claims. The unseen intent sets' "underconfident, T ≈ 0.7" was
@@ -26,8 +28,12 @@ for a moderate gap.
 - Thresholds chosen for a target accuracy held on BANKING77 but missed by 1–8 points on
   ACE, whose test split is harder than its calibration split. The *assured* rule (95% lower
   bound ≥ target) closes most of that gap at the cost of automating less.
-- A large gap (ACE short) shows up with 25 labels; a moderate one (ACE verbose) needs about
-  200. On a well-calibrated model, fitting a fix on a small sample makes it worse.
+- A very large gap (ACE short, ECE 0.22) shows up with 25 labels; a large one (ACE verbose,
+  ECE 0.10) needs about 200. On a well-calibrated model, fitting a fix on a small sample makes
+  it worse.
+- These gaps are Decision-1's. Decision-1.1 and the Azure OpenAI Decisions API are well
+  calibrated on ACE out of the box (see *Limits*), so the check has to be repeated whenever
+  the model changes.
 
 ![Gap per dataset](overview.png)
 
@@ -35,7 +41,7 @@ for a moderate gap.
 
 | Case | Data (saved Decision-1 outputs) | Labelled sample used | Held-out check |
 |---|---|---|---|
-| ACE short / verbose | `configs/reference/ace__b1_decision1__{short,verbose}__*.jsonl.gz` | calibration split, 720 items | test split, 720 items |
+| ACE short / verbose | `configs/reference/ace__b1_decision1__{short,verbose}__*.jsonl.gz` | calibration split, 720 items | test split, 1100 items |
 | BANKING77 | `configs/reference/banking77__b1_decision1__short__*.jsonl.gz` (top-label only) | calibration split, 2000 items | test split, 3080 items |
 | MInDS-14, ATIS, ContractNLI | `docs/results/2026-10-23-unseen/decision1.jsonl` + `items.jsonl` | all items (210 / 238 / 201) | none (out-of-fold only) |
 
@@ -49,9 +55,13 @@ Reproduce (1.5 min, CPU): `uv run python scripts/calgap_validate.py`. All number
 
 ## 1. The gap per dataset, and the published numbers
 
+Every column except the last is measured on the labelled sample, as a team would: the
+calibration split for ACE and BANKING77, all items for the unseen sets. Gap sizes by ECE:
+small ≤ 0.02 < moderate ≤ 0.05 < large ≤ 0.15 < very large.
+
 | Dataset | n | Accuracy | ECE [95% CI] | Noise floor (p95) | T [95% CI] | Verdict → fix | ECE after (out of fold) | Published acc / ECE / T |
 |---|---|---|---|---|---|---|---|---|
-| ACE short | 720 | 0.629 | 0.233 [0.201, 0.267] | 0.040 | 2.75 [2.50, 3.05] | overconfident, large → `temperature` | 0.078 | 0.619 / 0.222 / 2.75 |
+| ACE short | 720 | 0.629 | 0.233 [0.201, 0.267] | 0.040 | 2.75 [2.50, 3.05] | overconfident, very large → `temperature` | 0.078 | 0.619 / 0.222 / 2.75 |
 | ACE verbose | 720 | 0.792 | 0.098 [0.082, 0.133] | 0.041 | 1.65 [1.48, 1.85] | overconfident, large → `temperature` | 0.106 | 0.741 / 0.106 / 1.65 |
 | BANKING77 | 2000 | 0.847 | 0.019 [0.015, 0.037] | 0.025 | 1.10 [1.00, 1.20] | within noise → `none` | – | 0.870 / 0.015 / 1.02 |
 | MInDS-14 | 210 | 0.971 | 0.037 [0.029, 0.061] | 0.044 | 0.71 [0.48, 0.87] | underconfident, within noise → `none` | – | 0.971 / 0.036 / 0.71 |
@@ -61,12 +71,16 @@ Reproduce (1.5 min, CPU): `uv run python scripts/calgap_validate.py`. All number
 Published numbers: ACE and BANKING77 from
 [2026-10-21-replication](../2026-10-21-replication/README.md) (accuracy and ECE on the test
 split, T fitted on the calibration split); unseen sets from
-[2026-10-23-unseen](../2026-10-23-unseen/README.md) (all in sample, 10-bin ECE, hence 0.064 vs
-0.070 on ATIS). BANKING77's T is the top-label temperature here (its interval includes 1),
-the full temperature there.
+[2026-10-23-unseen](../2026-10-23-unseen/README.md) (all in sample, 10-bin ECE). BANKING77's T
+is the top-label temperature here (its interval includes 1), the full temperature there.
 
-- **Same T on the same data.** ACE short 2.75, ACE verbose 1.65, ContractNLI 1.60 and
-  MInDS-14 0.71 match to two decimals; ATIS is 0.75 vs 0.74.
+- **Same T on the same data.** ACE short 2.75 and ACE verbose 1.65 (calibration split),
+  ContractNLI 1.60 and MInDS-14 0.71 (all items) match to two decimals; ATIS is 0.75 vs 0.74.
+- **Same ECE on the same data.** ACE and BANKING77 accuracy and ECE above are on the
+  calibration split, so they differ from the published test values (e.g. 0.233 vs 0.222) by
+  design; on the test split, §2's raw ECE (0.222 / 0.106 / 0.015) matches exactly. The unseen
+  sets match exactly with 10 bins (0.036 / 0.064 / 0.104); the 15 bins used here give
+  0.037 / 0.070 / 0.112.
 - **The noise floor matters.** ECE is positive even for a perfectly calibrated model on a
   finite sample: 0.025 for BANKING77's 2000 items, 0.044–0.071 for the 200-item unseen sets.
   BANKING77 (0.019) and MInDS-14 (0.037) are below it. The published BANKING77 "well
@@ -178,10 +192,10 @@ its noise floor ([label_budget.csv](label_budget.csv)).
 | 200 | 100% / 0.040 | 98% / 0.065 / 0% | 8% / 84% |
 | 400 | 100% / 0.039 | 100% / 0.064 / 0% | 12% / 78% |
 
-- A **large** gap is found with 25 labels, and a temperature fitted on them already removes
-  most of it.
-- A **moderate** gap needs about **200** labels to be detected reliably; below 50, a fitted
-  temperature is sometimes worse than none.
+- A **very large** gap (ACE short) is found with 25 labels, and a temperature fitted on them
+  already removes most of it.
+- A **large** gap (ACE verbose, ECE ≈ 0.1) needs about **200** labels to be detected reliably;
+  below 50, a fitted temperature is sometimes worse than none.
 - On a **well-calibrated** model, fitting a fix makes test ECE worse in most draws at every
   size; even the fit on all 2000 items is slightly worse than raw (0.019 vs 0.015). This is
   why the toolkit checks the noise floor and the out-of-fold comparison before recommending
@@ -190,6 +204,12 @@ its noise floor ([label_budget.csv](label_budget.csv)).
 ## Limits
 
 - Six datasets, one model. Decision-1 outputs only; the toolkit itself is model-agnostic.
+- The gaps are specific to the model version. On the same ACE test set, Decision-1.1 has raw
+  ECE 0.026 / 0.025 (short / verbose; [Decision-1.1 study](../2026-12-01-decision-1.1/README.md))
+  and the Azure OpenAI Decisions API 0.026 / 0.054
+  ([Azure OpenAI Decisions study](../2026-12-01-azure-openai-decisions/README.md)), against
+  Decision-1's 0.222 / 0.106. The Azure API also rounds probabilities to 0.01, which
+  `diagnose` now flags (see the guide's *No logits needed*).
 - The unseen sets have no separate test split, so their verdicts rest on cross-fitting alone.
 - Items are assumed independent. ACE rows carry no grouping key (e.g. contract), so we could
   not check how much near-duplicate items inflate the out-of-fold numbers.

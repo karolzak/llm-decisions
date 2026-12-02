@@ -843,10 +843,10 @@
   "warnings": [],
   "verdict": {
     "direction": "overconfident",
-    "size": "large",
+    "size": "very large",
     "ece_within_noise": false,
     "action": "recalibrate with `temperature` (simplest method statistically tied with the best)",
     "decision_bias": true,
-    "text": "overconfident; large gap (ECE 0.233); recalibrate with `temperature` (simplest method statistically tied with the best). Decision bias detected: `dirichlet` re-learns the decision from your labels and raises accuracy from 0.629 to 0.894 out of fold"
+    "text": "overconfident; very large gap (ECE 0.233); recalibrate with `temperature` (simplest method statistically tied with the best). Decision bias detected: `dirichlet` re-learns the decision from your labels and raises accuracy from 0.629 to 0.894 out of fold"
   }
 }

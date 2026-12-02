@@ -9,7 +9,14 @@ from edb.calgap import calibrators as C
 from edb.calgap.cli import main as cli_main
 from edb.calgap.collect import collect
 from edb.calgap.data import Predictions, load_predictions, parse_rows
-from edb.calgap.diagnose import DiagnoseConfig, diagnose, ece, pick_threshold
+from edb.calgap.diagnose import (
+    DiagnoseConfig,
+    diagnose,
+    ece,
+    pick_threshold,
+    rounding,
+    warnings_for,
+)
 from edb.calibration import metrics as ref_metrics
 from edb.probing.api import Answer, DecisionClient, DecisionResponse
 
@@ -154,6 +161,20 @@ def test_decision_bias_is_reported_not_applied_unless_allowed():
     allowed = diagnose(d, DiagnoseConfig(methods=["temperature", "vector"],
                                          allow_decision_change=True, **FAST)).summary
     assert allowed["recommended"] == "vector" and allowed["decision_bias"] is None
+
+
+def test_rounded_api_probabilities_are_flagged():
+    d = synth(n=600, K=10, T=3.0, seed=2)
+    assert not [w for w in warnings_for(d, None) if "rounded" in w]
+    assert rounding(d)["grid"] is None and rounding(d)["gold_zero"] == 0
+    P = np.round(d.P, 2)  # what an API that reports 0.01 steps returns
+    P[np.arange(d.n), P.argmax(axis=1)] += 1 - P.sum(axis=1)
+    rounded = Predictions.from_probs(P, d.gold, labels=d.labels)
+    r = rounding(rounded)
+    assert r["grid"] == 0.01 and r["zero_share"] > 0.3 and r["gold_zero"] > 0
+    (w,) = [w for w in warnings_for(rounded, None) if w.startswith("probabilities look rounded")]
+    assert "0.01 grid" in w and f"{r['gold_zero']} items" in w and "--top-label" in w
+    assert rounding(rounded.top_label()) is None
 
 
 # ------------------------------------------------------------------------ collector

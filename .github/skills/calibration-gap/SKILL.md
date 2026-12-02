@@ -6,10 +6,11 @@ description: Measure and close the calibration gap of a decision model (e.g. Mic
 # Calibration gap on your own data
 
 Decision models return a probability per option. Whether those probabilities are honest depends
-on the task: in this repo Decision-1 was well calibrated on BANKING77 but overconfident on
-contract tasks (ACE, ContractNLI). This skill runs the `edb.calgap` toolkit to check a team's
-own task, choose a fix, and set a threshold. Full guide: `docs/calibration-gap.md`. Validation
-on the repo's data: `docs/results/2026-12-01-calibration-gap/README.md`.
+on the task and the model version: in this repo Decision-1 was well calibrated on BANKING77 but
+overconfident on contract tasks (ACE, ContractNLI), while Decision-1.1 and the Azure OpenAI
+Decisions API were well calibrated on ACE. This skill runs the `edb.calgap` toolkit to check a
+team's own task, choose a fix, and set a threshold. Full guide: `docs/calibration-gap.md`.
+Validation on the repo's data: `docs/results/2026-12-01-calibration-gap/README.md`.
 
 Run everything from the repo root with `uv run python -m edb.calgap ...` (or
 `.venv\Scripts\python.exe -m edb.calgap ...` on Windows if `uv` is unavailable).
@@ -26,8 +27,8 @@ Ask (or infer from context, stating the assumption):
   temperature from 2.75 to 1.65. The labelled sample must use the production prompt.
 - **What labelled data exists.** Needs a gold label per item, drawn from production-like inputs
   and labelled without looking at the model's answer. Aim for 300+ items; fewer than ~200
-  only detects large gaps. If items cluster (same customer / document), note it: CV will be
-  optimistic.
+  reliably detects only very large gaps (ECE ≈ 0.2). If items cluster (same customer /
+  document), note it: CV will be optimistic.
 
 ## 2. Get predictions in the input format
 
@@ -43,6 +44,11 @@ Labels in another file: `--gold-file labels.jsonl` (joined on `id`). Several tas
 
 - **Never use Decision-1's `confidence` field as a probability.** It is the normalised margin
   `(p_max − 1/K)/(1 − 1/K)`. Use its `probabilities`.
+- **Rounded probabilities** (the OpenAI / Azure OpenAI Decisions API reports 0.01 steps):
+  exact zeros that no temperature can rescue. `diagnose` warns "probabilities look rounded";
+  then re-run it with `--top-label` and use that report (on Azure BANKING77 it picks isotonic,
+  out-of-fold ECE 0.088 → 0.016, where the full-mode run would pick temperature). Decision-1 /
+  1.1 return unrounded probabilities; keep 4+ decimals when storing them.
 - If the team has no predictions yet, collect them (needs `.env` with the endpoint and
   `az login`; see `docs/setup.md`):
 
@@ -65,7 +71,8 @@ uv run python -m edb.calgap diagnose artifacts/calgap/preds.jsonl --targets 0.9,
 
 Read `artifacts/calgap/<task>/report.md` and relay, in plain language:
 
-1. **Verdict line** (direction, size, action). Interpret it:
+1. **Verdict line** (direction, size, action). Size is by ECE: small ≤ 0.02 < moderate ≤ 0.05
+   < large ≤ 0.15 < very large. Interpret it:
    - *within finite-sample noise* + no recalibration → probabilities are fine for this sample
      size; do not fit a fix (on a well-calibrated model, fitting one anyway made test ECE
      worse in most small-sample draws).
@@ -82,7 +89,8 @@ Read `artifacts/calgap/<task>/report.md` and relay, in plain language:
 4. **§3 thresholds**: report the held-out automated share and accuracy for the target, for
    both *point* and *assured* rules, and the deploy threshold (raw confidence). Emphasise the
    empirical threshold over reading calibrated probabilities literally.
-5. **Warnings** block (small n, few errors, partial probabilities, unmatched labels).
+5. **Warnings** block (rounded probabilities, small n, few errors, partial probabilities,
+   unmatched labels).
 
 Show `reliability.png` and `coverage.png` from the output folder.
 

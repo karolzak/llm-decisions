@@ -9,6 +9,11 @@ the task (see [summary.md](summary.md), *Calibration, but only on some tasks*):
 - contract tasks were overconfident (ACE T = 1.65 / 2.75, ContractNLI T = 1.60);
 - unseen intent sets looked underconfident (T ≈ 0.7, fitted on the same items it was reported on).
 
+These gaps belong to Decision-1, and they depend on the model version. On the same ACE test set,
+Decision-1.1 is well calibrated out of the box (raw ECE 0.026 / 0.025 with short / verbose
+labels), and so is the Azure OpenAI Decisions API with short labels (0.026; 0.054 verbose). So
+re-check calibration on every model or prompt change, not just once.
+
 So the advice is to check calibration on your own labelled data before you trust the numbers.
 `edb.calgap` does that check end to end:
 
@@ -48,11 +53,12 @@ uv run python -m edb.calgap apply new_preds.jsonl `
 
 `diagnose` prints a one-line verdict, for example
 
-> overconfident; large gap (ECE 0.233); recalibrate with `temperature` (simplest method
+> overconfident; very large gap (ECE 0.233); recalibrate with `temperature` (simplest method
 > statistically tied with the best)
 
 and writes `report.md` (worked examples: [ACE short](results/2026-12-01-calibration-gap/ace_short/report.md),
-[BANKING77](results/2026-12-01-calibration-gap/banking77/report.md)).
+[BANKING77](results/2026-12-01-calibration-gap/banking77/report.md)). Gap sizes by ECE:
+small ≤ 0.02 < moderate ≤ 0.05 < large ≤ 0.15 < very large.
 
 ## How many labels
 
@@ -60,10 +66,10 @@ Draw the sample from the inputs the model will see in production, and label it i
 the model's answer. From the label-budget experiment on ACE and BANKING77
 ([results](results/2026-12-01-calibration-gap/README.md#4-how-many-labels-you-need)):
 
-- a **large** gap (ACE without descriptions, ECE 0.22) is detected in 94% of 25-item samples, and
-  temperature fitted on 25 items already removes most of it;
-- a **moderate** gap (ACE with descriptions, ECE 0.11) needs about **200** items to be detected
-  reliably (38% at 25 items, 80% at 100, 98% at 200);
+- a **very large** gap (ACE without descriptions, ECE 0.22) is detected in 94% of 25-item
+  samples, and temperature fitted on 25 items already removes most of it;
+- a **large** gap (ACE with descriptions, ECE 0.11) needs about **200** items to be detected
+  reliably (38% at 25 items, 80% at 100, 98% at 200); smaller gaps need more;
 - on a **well-calibrated** model (BANKING77) a small sample still shows an apparent gap in
   4–12% of draws, and fitting a fix anyway makes it worse 78–94% of the time.
 
@@ -106,12 +112,12 @@ CSV: one `p:<option>` column per option (`id,gold,p:low,p:medium,p:high`), or `p
 > Decision-1's API also returns a `confidence` field, but it is the normalised margin
 > `(p_max − 1/K) / (1 − 1/K)`, not a probability. Pass its `probabilities` instead.
 
-**No logits needed.** Hosted decision APIs (Decision-1, the OpenAI Decisions API) return
-probabilities, not logits. That is enough. `log p_k = z_k − logsumexp(z)`. Every option is
-shifted by the same constant, and softmax ignores a shared constant. So
-`softmax(log p / T) = softmax(z / T)` exactly. Decision-1's probabilities are a plain
-softmax over its logits ([probe finding 2](results/2026-10-20-decision1-probes/README.md)).
-What matters is how the probabilities are stored. On ACE (fit on calibration, test ECE):
+**No logits needed, if the probabilities are not rounded.** Decision-1 and Decision-1.1 return
+a plain softmax over their logits ([probe finding 2](results/2026-10-20-decision1-probes/README.md)),
+and that is enough. `log p_k = z_k − logsumexp(z)`. Every option is shifted by the same
+constant, and softmax ignores a shared constant. So `softmax(log p / T) = softmax(z / T)`
+exactly. What matters is how the probabilities are stored. On ACE with Decision-1 (fit on
+calibration, test ECE):
 
 | Stored as | T (short) | Test ECE, short (raw 0.222) | Test ECE, verbose (raw 0.106) |
 |---|---|---|---|
@@ -122,6 +128,26 @@ What matters is how the probabilities are stored. On ACE (fit on calibration, te
 
 Keep every option's probability at 4 or more decimals. If you log only the top option, use
 top-label mode: for automate-or-escalate it works as well.
+
+> [!WARNING]
+> **The OpenAI / Azure OpenAI Decisions API rounds its probabilities to 0.01**
+> ([Azure OpenAI Decisions study](results/2026-12-01-azure-openai-decisions/README.md)).
+> Anything below about 0.005 comes back as exactly 0: 93% of the BANKING77 option probabilities
+> and 7–31% on ACE. On BANKING77, 5.6% of items give the correct option exactly 0, and those
+> items are 74% of the NLL. Temperature scaling on `log p` cannot rescue an exact zero, so a
+> full-distribution fit chases them. Fit on calibration, BANKING77 test ECE is 0.088 raw, 0.075
+> after temperature (T = 1.84), but 0.034 after top-label Platt and 0.028 after top-label
+> isotonic. For these APIs:
+>
+> - use `--top-label` (Platt / isotonic on the decision's confidence) for automate-or-escalate
+>   thresholds;
+> - if you need the full distribution, smooth it first: add a constant below the rounding step,
+>   renormalise, and apply the same smoothing in production (adding 0.001 takes BANKING77 test
+>   NLL from 2.08 to 1.00);
+> - `diagnose` warns when the values sit on a coarse grid or the correct option gets exactly 0.
+>
+> On ACE the same API is already well calibrated with short labels (ECE 0.026), and fixes
+> fitted on the calibration split make the test split worse; there, keep the raw scores.
 
 ### Collecting predictions
 
@@ -239,5 +265,8 @@ calibrated = diag.calibrator.transform(load_predictions("new.jsonl", require_gol
   out-of-fold numbers optimistic. Deduplicate before labelling, or hold out whole groups.
 - **High-accuracy tasks have few errors.** With 97% accuracy on 200 items there are 6 errors;
   every estimate rests on them. Label more items before trusting a 95% threshold.
+- **Rounded probabilities.** An API that reports 0.01 steps (the OpenAI / Azure OpenAI
+  Decisions API) returns exact zeros that no temperature can rescue. `diagnose` warns about
+  it; use `--top-label` (see *No logits needed* above).
 - **Changing the decision** (vector / Dirichlet) is a different intervention from calibration;
   check the per-option table and fix the instructions first.

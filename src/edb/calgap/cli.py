@@ -131,6 +131,8 @@ def cmd_diagnose(args: argparse.Namespace) -> int:
     out = Path(args.out) if args.out else DEFAULT_OUT / _stem(args.predictions)
     path = write_diagnosis(diag, out, args.title or _stem(args.predictions), not args.no_plots)
     print(f"verdict: {diag.summary['verdict']['text']}")
+    for w in diag.summary["warnings"]:
+        print(f"warning: {w}")
     print(f"report:  {path}")
     print(f"calibrator ({diag.recommended}): {out / 'calibrator.json'}")
     return 0

@@ -2,7 +2,7 @@
 
 Source: `configs/reference/ace__b1_decision1__short__calibration.jsonl.gz` · **720** labelled items · **3** options · **full** mode
 
-**Verdict: overconfident; large gap (ECE 0.233); recalibrate with `temperature` (simplest method statistically tied with the best). Decision bias detected: `dirichlet` re-learns the decision from your labels and raises accuracy from 0.629 to 0.894 out of fold.**
+**Verdict: overconfident; very large gap (ECE 0.233); recalibrate with `temperature` (simplest method statistically tied with the best). Decision bias detected: `dirichlet` re-learns the decision from your labels and raises accuracy from 0.629 to 0.894 out of fold.**
 
 ## 1. The gap (raw probabilities)
 

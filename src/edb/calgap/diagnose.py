@@ -17,13 +17,14 @@ from edb.calgap import calibrators as C
 from edb.calgap.data import Predictions
 from edb.calibration.metrics import (
     CONF_DECIMALS,
+    EPS,
     SelectiveCurve,
     brier,
     nll,
     reliability_bins,
 )
 
-DIRECTION_ECE = (0.02, 0.05)  # small <= 0.02 < moderate <= 0.05 < large
+GAP_SIZES = ((0.02, "small"), (0.05, "moderate"), (0.15, "large"))  # above: "very large"
 
 
 @dataclass
@@ -347,7 +348,7 @@ def verdict(raw: dict, ci: dict, temp: dict, null: dict, rec: str,
     else:
         direction = "no significant direction"
     e = raw["ece"]
-    size = "small" if e <= DIRECTION_ECE[0] else "moderate" if e <= DIRECTION_ECE[1] else "large"
+    size = next((name for cut, name in GAP_SIZES if e <= cut), "very large")
     within_noise = e <= null["p95"]
     if rec != "none":
         action = f"recalibrate with `{rec}` (simplest method statistically tied with the best)"
@@ -368,8 +369,55 @@ def verdict(raw: dict, ci: dict, temp: dict, null: dict, rec: str,
             "action": action, "decision_bias": bias is not None, "text": text}
 
 
+def rounding(d: Predictions) -> dict[str, Any] | None:
+    """Exact zeros and a coarse grid in full-mode probabilities (an API that rounds them)."""
+    if not d.full:
+        return None
+    P = d.P
+    inner = P[(P > 0) & (P < 1)]
+    grid = None
+    if inner.size >= 50:
+        for dec in (1, 2):
+            x = inner * 10**dec
+            if np.mean(np.abs(x - np.round(x)) < 1e-6) >= 0.99:
+                grid = 10.0**-dec
+                break
+    p_gold = P[np.arange(d.n), d.gold]
+    item_nll = -np.log(np.clip(p_gold, EPS, 1.0))
+    gold_zero = p_gold == 0
+    return {"zero_share": float(np.mean(P == 0)), "grid": grid,
+            "gold_zero": int(gold_zero.sum()), "gold_zero_share": float(gold_zero.mean()),
+            "gold_zero_nll_share": float(item_nll[gold_zero].sum() / max(item_nll.sum(), EPS))}
+
+
+def rounding_warning(r: dict[str, Any] | None) -> str | None:
+    if not r or not (r["grid"] or r["gold_zero"] or r["zero_share"] >= 0.05):
+        return None
+    found = []
+    if r["grid"]:
+        found.append(f"values sit on a {r['grid']:g} grid")
+    if r["zero_share"] > 0:
+        found.append(f"{r['zero_share']:.0%} are exactly 0")
+    if r["gold_zero"]:
+        found.append(f"{r['gold_zero']} items ({r['gold_zero_share']:.1%}) give the correct "
+                     f"option exactly 0, which is {r['gold_zero_nll_share']:.0%} of the NLL")
+        why = ("Those zeros dominate NLL and temperature scaling on log p cannot rescue them, "
+               "so the full-mode comparison is unreliable")
+    else:
+        why = ("Rounding distorts NLL and the fitted temperature (temperature scaling on log p "
+               "cannot move exact zeros), so treat the full-mode comparison with care")
+    return ("probabilities look rounded: " + "; ".join(found) + f". {why}. Re-run with "
+            "`--top-label` (Platt / isotonic on the decision's confidence) for "
+            "automate-or-escalate thresholds, or smooth the probabilities (add a small constant "
+            "below the rounding step, renormalise, and apply the same smoothing in production) "
+            "if you need the full distribution")
+
+
 def warnings_for(d: Predictions, info: dict | None) -> list[str]:
     out = []
+    w = rounding_warning(rounding(d))
+    if w:
+        out.append(w)
     errors = int((~d.correct).sum())
     if d.n < 200:
         out.append(f"only {d.n} labelled items: intervals are wide; aim for 300+ "
