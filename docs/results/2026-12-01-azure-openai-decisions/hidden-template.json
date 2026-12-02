@@ -1,0 +1,31 @@
+{
+  "n_requests": 18,
+  "tokenizers": {
+    "o200k_base": {
+      "offset": 117,
+      "exact_fit_fraction": 1.0,
+      "offsets": {
+        "117": 18
+      }
+    },
+    "cl100k_base": {
+      "offset": 117,
+      "exact_fit_fraction": 0.8333333333333334,
+      "offsets": {
+        "117": 15,
+        "115": 1,
+        "114": 1,
+        "113": 1
+      }
+    }
+  },
+  "best_tokenizer": "o200k_base",
+  "non_state_tokens": 117,
+  "own_question_tokens": 18,
+  "hidden_template_tokens": 99,
+  "decision1_reference": {
+    "non_state_tokens": 39,
+    "own_question_tokens": 18,
+    "hidden_template_tokens": 21
+  }
+}

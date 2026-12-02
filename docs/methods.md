@@ -39,7 +39,7 @@ ranked against each other:
 | Experiment | Model | What happens per decision | Trained on labels? |
 |---|---|---|---|
 | A1, A1v | GPT-6 Luna (Azure OpenAI) | 1 generation: reasoning + answer text, parsed to a label | no |
-| B1 (A2 blocked on Azure) | Microsoft-Decision-1 (Azure AI Foundry) | 1 decision-API call returning a probability per option | no |
+| B1 (A2az: Azure OpenAI Decisions API) | Microsoft-Decision-1 (Azure AI Foundry) | 1 decision-API call returning a probability per option | no |
 | S1 | text-embedding-3-large | 1 embedding call + similarity or a small classifier | label similarity: no; centroid/kNN/logreg: **yes** |
 
 ## A1 / A1v — GPT-6 Luna, generate the label (API)
@@ -72,7 +72,9 @@ A purpose-built decision model on Azure AI Foundry: the state and the options go
 distribution comes out. No text is generated or parsed. Microsoft does not document its
 internals; our probes found a post-trained Qwen3.5-9B reading one bf16 softmax over the
 options, sorted byte-wise by name ([replication.md](replication.md), F1–F21). The
-OpenAI Decisions API (A2, the same idea on GPT-6 Luna) returns 404 on Azure and is disabled.
+OpenAI Decisions API (A2, the same idea on GPT-6 Luna) returned 404 on Azure until late 2026.
+Azure now serves it on a `gpt-6-luna` deployment; it is benchmarked as A2az in
+[results/2026-12-01-azure-openai-decisions](results/2026-12-01-azure-openai-decisions/README.md).
 
 ## S1 — Embedding baselines
 

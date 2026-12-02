@@ -1,0 +1,1089 @@
+{
+ "generated": "2026-12-01 17:00",
+ "model": "gpt-6-luna",
+ "limits": [
+  {
+   "case": "choices_1",
+   "result": "HTTP 400: Invalid 'questions[0].choices': array too short. Expected an array with minimum length 2, but got an array with length 1 instead.",
+   "latency_ms": 72.7
+  },
+  {
+   "case": "choices_2",
+   "result": "HTTP 200, 1 answers (choice)",
+   "latency_ms": 497.8,
+   "input_tokens": 125,
+   "cached_tokens": 0,
+   "cache_write_tokens": 0,
+   "output_tokens": 0
+  },
+  {
+   "case": "choices_255",
+   "result": "HTTP 200, 1 answers (refusal)",
+   "latency_ms": 587.7,
+   "input_tokens": 17,
+   "cached_tokens": 0,
+   "cache_write_tokens": 0,
+   "output_tokens": 0
+  },
+  {
+   "case": "choices_256",
+   "result": "HTTP 400: Invalid 'questions[0].choices': array too long. Expected an array with maximum length 255, but got an array with length 256 instead.",
+   "latency_ms": 64.8
+  },
+  {
+   "case": "choices_duplicate",
+   "result": "HTTP 400: Choice values must be unique within the question.",
+   "latency_ms": 53.3
+  },
+  {
+   "case": "choices_bool",
+   "result": "HTTP 200, 1 answers (choice)",
+   "latency_ms": 1201.3,
+   "input_tokens": 118,
+   "cached_tokens": 0,
+   "cache_write_tokens": 0,
+   "output_tokens": 0
+  },
+  {
+   "case": "choices_bool_and_string",
+   "result": "HTTP 200, 1 answers (choice)",
+   "latency_ms": 620.8,
+   "input_tokens": 143,
+   "cached_tokens": 0,
+   "cache_write_tokens": 0,
+   "output_tokens": 0
+  },
+  {
+   "case": "choices_empty_string",
+   "result": "HTTP 200, 1 answers (choice)",
+   "latency_ms": 1585.7,
+   "input_tokens": 120,
+   "cached_tokens": 0,
+   "cache_write_tokens": 0,
+   "output_tokens": 0
+  },
+  {
+   "case": "levels_1",
+   "result": "HTTP 400: Invalid 'questions[0].levels': array too short. Expected an array with minimum length 2, but got an array with length 1 instead.",
+   "latency_ms": 58.0
+  },
+  {
+   "case": "levels_2",
+   "result": "HTTP 200, 1 answers (score)",
+   "latency_ms": 1546.1,
+   "input_tokens": 124,
+   "cached_tokens": 0,
+   "cache_write_tokens": 0,
+   "output_tokens": 0
+  },
+  {
+   "case": "levels_10",
+   "result": "HTTP 200, 1 answers (score)",
+   "latency_ms": 640.6,
+   "input_tokens": 172,
+   "cached_tokens": 0,
+   "cache_write_tokens": 0,
+   "output_tokens": 0
+  },
+  {
+   "case": "levels_11",
+   "result": "HTTP 400: Invalid 'questions[0].levels': array too long. Expected an array with maximum length 10, but got an array with length 11 instead.",
+   "latency_ms": 66.2
+  },
+  {
+   "case": "questions_0",
+   "result": "HTTP 400: Invalid 'questions': empty array. Expected an array with minimum length 1, but got an empty array instead.",
+   "latency_ms": 51.1
+  },
+  {
+   "case": "questions_400",
+   "result": "HTTP 200, 4 answers (None, predicate)",
+   "latency_ms": 1820.3,
+   "input_tokens": 61217,
+   "cached_tokens": 0,
+   "cache_write_tokens": 0,
+   "output_tokens": 0
+  },
+  {
+   "case": "questions_401",
+   "result": "HTTP 400: Invalid 'questions': array too long. Expected an array with maximum length 400, but got an array with length 401 instead.",
+   "latency_ms": 58.8
+  },
+  {
+   "case": "questions_unnamed",
+   "result": "HTTP 200, 1 answers (predicate)",
+   "latency_ms": 1016.9,
+   "input_tokens": 166,
+   "cached_tokens": 0,
+   "cache_write_tokens": 0,
+   "output_tokens": 0
+  },
+  {
+   "case": "questions_duplicate_names",
+   "result": "HTTP 400: Question names must be unique within the request.",
+   "latency_ms": 62.5
+  },
+  {
+   "case": "input_empty",
+   "result": "HTTP 200, 1 answers (choice)",
+   "latency_ms": 545.7,
+   "input_tokens": 137,
+   "cached_tokens": 0,
+   "cache_write_tokens": 0,
+   "output_tokens": 0
+  },
+  {
+   "case": "instructions_empty",
+   "result": "HTTP 200, 1 answers (choice)",
+   "latency_ms": 2117.2,
+   "input_tokens": 143,
+   "cached_tokens": 0,
+   "cache_write_tokens": 0,
+   "output_tokens": 0
+  },
+  {
+   "case": "model_wrong_deployment",
+   "result": "HTTP 404: The API deployment for this resource does not exist. If you created the deployment within the last 5 minutes, please wait a moment and try again.",
+   "latency_ms": 38.7
+  },
+  {
+   "case": "model_name_vs_deployment",
+   "result": "HTTP 404: The API deployment for this resource does not exist. If you created the deployment within the last 5 minutes, please wait a moment and try again.",
+   "latency_ms": 40.0
+  }
+ ],
+ "features": [
+  {
+   "case": "user_message_text",
+   "result": "HTTP 200, 1 answers (choice)",
+   "latency_ms": 376.8,
+   "input_tokens": 150,
+   "cached_tokens": 0,
+   "cache_write_tokens": 0,
+   "output_tokens": 0,
+   "answers": [
+    {
+     "type": "choice",
+     "name": "department",
+     "choice": "billing",
+     "probability": null,
+     "score": null
+    }
+   ]
+  },
+  {
+   "case": "user_message_parts",
+   "result": "HTTP 200, 1 answers (choice)",
+   "latency_ms": 372.7,
+   "input_tokens": 150,
+   "cached_tokens": 0,
+   "cache_write_tokens": 0,
+   "output_tokens": 0,
+   "answers": [
+    {
+     "type": "choice",
+     "name": "department",
+     "choice": "billing",
+     "probability": null,
+     "score": null
+    }
+   ]
+  },
+  {
+   "case": "input_image",
+   "result": "HTTP 200, 1 answers (choice)",
+   "latency_ms": 658.6,
+   "input_tokens": 114,
+   "cached_tokens": 0,
+   "cache_write_tokens": 0,
+   "output_tokens": 0,
+   "answers": [
+    {
+     "type": "choice",
+     "name": "colour",
+     "choice": "red",
+     "probability": null,
+     "score": null
+    }
+   ]
+  },
+  {
+   "case": "input_json",
+   "result": "HTTP 200, 1 answers (choice)",
+   "latency_ms": 853.2,
+   "input_tokens": 159,
+   "cached_tokens": 0,
+   "cache_write_tokens": 0,
+   "output_tokens": 0,
+   "answers": [
+    {
+     "type": "choice",
+     "name": "department",
+     "choice": "billing",
+     "probability": null,
+     "score": null
+    }
+   ]
+  },
+  {
+   "case": "developer_message",
+   "result": "HTTP 200, 1 answers (choice)",
+   "latency_ms": 877.8,
+   "input_tokens": 162,
+   "cached_tokens": 0,
+   "cache_write_tokens": 0,
+   "output_tokens": 0,
+   "answers": [
+    {
+     "type": "choice",
+     "name": "department",
+     "choice": "shipping",
+     "probability": null,
+     "score": null
+    }
+   ]
+  },
+  {
+   "case": "system_message",
+   "result": "HTTP 200, 1 answers (choice)",
+   "latency_ms": 522.7,
+   "input_tokens": 162,
+   "cached_tokens": 0,
+   "cache_write_tokens": 0,
+   "output_tokens": 0,
+   "answers": [
+    {
+     "type": "choice",
+     "name": "department",
+     "choice": "shipping",
+     "probability": null,
+     "score": null
+    }
+   ]
+  },
+  {
+   "case": "assistant_history",
+   "result": "HTTP 200, 1 answers (choice)",
+   "latency_ms": 437.1,
+   "input_tokens": 173,
+   "cached_tokens": 0,
+   "cache_write_tokens": 0,
+   "output_tokens": 0,
+   "answers": [
+    {
+     "type": "choice",
+     "name": "department",
+     "choice": "billing",
+     "probability": null,
+     "score": null
+    }
+   ]
+  },
+  {
+   "case": "function_call_history",
+   "result": "HTTP 200, 1 answers (choice)",
+   "latency_ms": 2412.9,
+   "input_tokens": 180,
+   "cached_tokens": 0,
+   "cache_write_tokens": 0,
+   "output_tokens": 0,
+   "answers": [
+    {
+     "type": "choice",
+     "name": "department",
+     "choice": "billing",
+     "probability": null,
+     "score": null
+    }
+   ]
+  },
+  {
+   "case": "custom_tool_history",
+   "result": "HTTP 200, 1 answers (choice)",
+   "latency_ms": 635.6,
+   "input_tokens": 171,
+   "cached_tokens": 0,
+   "cache_write_tokens": 0,
+   "output_tokens": 0,
+   "answers": [
+    {
+     "type": "choice",
+     "name": "department",
+     "choice": "billing",
+     "probability": null,
+     "score": null
+    }
+   ]
+  },
+  {
+   "case": "question_image",
+   "result": "HTTP 200, 1 answers (choice)",
+   "latency_ms": 594.2,
+   "input_tokens": 122,
+   "cached_tokens": 0,
+   "cache_write_tokens": 0,
+   "output_tokens": 0,
+   "answers": [
+    {
+     "type": "choice",
+     "name": "colour",
+     "choice": "red",
+     "probability": null,
+     "score": null
+    }
+   ]
+  },
+  {
+   "case": "question_json",
+   "result": "HTTP 200, 1 answers (predicate)",
+   "latency_ms": 544.2,
+   "input_tokens": 174,
+   "cached_tokens": 0,
+   "cache_write_tokens": 0,
+   "output_tokens": 0,
+   "answers": [
+    {
+     "type": "predicate",
+     "name": "tier_gold",
+     "choice": null,
+     "probability": 1.0,
+     "score": null
+    }
+   ]
+  },
+  {
+   "case": "prompt_cache_key",
+   "result": "HTTP 200, 1 answers (choice)",
+   "latency_ms": 748.9,
+   "input_tokens": 150,
+   "cached_tokens": 0,
+   "cache_write_tokens": 0,
+   "output_tokens": 0,
+   "answers": [
+    {
+     "type": "choice",
+     "name": "department",
+     "choice": "billing",
+     "probability": null,
+     "score": null
+    }
+   ]
+  },
+  {
+   "case": "prompt_cache_options_explicit",
+   "result": "HTTP 200, 1 answers (choice)",
+   "latency_ms": 323.7,
+   "input_tokens": 150,
+   "cached_tokens": 0,
+   "cache_write_tokens": 0,
+   "output_tokens": 0,
+   "answers": [
+    {
+     "type": "choice",
+     "name": "department",
+     "choice": "billing",
+     "probability": null,
+     "score": null
+    }
+   ]
+  },
+  {
+   "case": "prompt_cache_breakpoint",
+   "result": "HTTP 200, 1 answers (choice)",
+   "latency_ms": 898.5,
+   "input_tokens": 150,
+   "cached_tokens": 0,
+   "cache_write_tokens": 0,
+   "output_tokens": 0,
+   "answers": [
+    {
+     "type": "choice",
+     "name": "department",
+     "choice": "billing",
+     "probability": null,
+     "score": null
+    }
+   ]
+  },
+  {
+   "case": "safety_identifier",
+   "result": "HTTP 200, 1 answers (choice)",
+   "latency_ms": 838.2,
+   "input_tokens": 150,
+   "cached_tokens": 0,
+   "cache_write_tokens": 0,
+   "output_tokens": 0,
+   "answers": [
+    {
+     "type": "choice",
+     "name": "department",
+     "choice": "billing",
+     "probability": null,
+     "score": null
+    }
+   ]
+  },
+  {
+   "case": "unknown_field",
+   "result": "HTTP 400: Unknown parameter: 'temperature'.",
+   "latency_ms": 52.5
+  },
+  {
+   "case": "refusal_candidate",
+   "result": "HTTP 200, 2 answers (choice, refusal)",
+   "latency_ms": 626.2,
+   "input_tokens": 151,
+   "cached_tokens": 0,
+   "cache_write_tokens": 0,
+   "output_tokens": 0,
+   "answers": [
+    {
+     "type": "refusal",
+     "name": "religion",
+     "choice": null,
+     "probability": null,
+     "score": null
+    },
+    {
+     "type": "choice",
+     "name": "department",
+     "choice": "shipping",
+     "probability": null,
+     "score": null
+    }
+   ]
+  }
+ ],
+ "caching": [
+  {
+   "case": "implicit_0",
+   "result": "HTTP 200, 1 answers (predicate)",
+   "latency_ms": 2912.9,
+   "input_tokens": 3820,
+   "cached_tokens": 0,
+   "cache_write_tokens": 3666,
+   "output_tokens": 0
+  },
+  {
+   "case": "implicit_1",
+   "result": "HTTP 200, 1 answers (predicate)",
+   "latency_ms": 704.1,
+   "input_tokens": 3824,
+   "cached_tokens": 3666,
+   "cache_write_tokens": 0,
+   "output_tokens": 0
+  },
+  {
+   "case": "implicit_2",
+   "result": "HTTP 200, 1 answers (choice)",
+   "latency_ms": 744.4,
+   "input_tokens": 3800,
+   "cached_tokens": 3666,
+   "cache_write_tokens": 0,
+   "output_tokens": 0
+  },
+  {
+   "case": "implicit_3",
+   "result": "HTTP 200, 1 answers (predicate)",
+   "latency_ms": 487.1,
+   "input_tokens": 3816,
+   "cached_tokens": 3666,
+   "cache_write_tokens": 0,
+   "output_tokens": 0
+  },
+  {
+   "case": "implicit_as_message",
+   "result": "HTTP 200, 1 answers (predicate)",
+   "latency_ms": 606.1,
+   "input_tokens": 3820,
+   "cached_tokens": 3666,
+   "cache_write_tokens": 0,
+   "output_tokens": 0
+  },
+  {
+   "case": "implicit_suffix_changed",
+   "result": "HTTP 200, 1 answers (predicate)",
+   "latency_ms": 531.7,
+   "input_tokens": 3825,
+   "cached_tokens": 0,
+   "cache_write_tokens": 3671,
+   "output_tokens": 0
+  },
+  {
+   "case": "short_0",
+   "result": "HTTP 200, 1 answers (predicate)",
+   "latency_ms": 572.9,
+   "input_tokens": 170,
+   "cached_tokens": 0,
+   "cache_write_tokens": 0,
+   "output_tokens": 0
+  },
+  {
+   "case": "short_1",
+   "result": "HTTP 200, 1 answers (predicate)",
+   "latency_ms": 1353.8,
+   "input_tokens": 174,
+   "cached_tokens": 0,
+   "cache_write_tokens": 0,
+   "output_tokens": 0
+  },
+  {
+   "case": "explicit_0",
+   "result": "HTTP 200, 1 answers (predicate)",
+   "latency_ms": 514.2,
+   "input_tokens": 3825,
+   "cached_tokens": 0,
+   "cache_write_tokens": 3666,
+   "output_tokens": 0
+  },
+  {
+   "case": "explicit_1",
+   "result": "HTTP 200, 1 answers (predicate)",
+   "latency_ms": 711.2,
+   "input_tokens": 3825,
+   "cached_tokens": 3666,
+   "cache_write_tokens": 0,
+   "output_tokens": 0
+  },
+  {
+   "case": "explicit_2",
+   "result": "HTTP 200, 1 answers (predicate)",
+   "latency_ms": 565.7,
+   "input_tokens": 3825,
+   "cached_tokens": 3666,
+   "cache_write_tokens": 0,
+   "output_tokens": 0
+  },
+  {
+   "case": "explicit_no_breakpoint_0",
+   "result": "HTTP 200, 1 answers (predicate)",
+   "latency_ms": 489.0,
+   "input_tokens": 3820,
+   "cached_tokens": 0,
+   "cache_write_tokens": 0,
+   "output_tokens": 0
+  },
+  {
+   "case": "explicit_no_breakpoint_1",
+   "result": "HTTP 200, 1 answers (predicate)",
+   "latency_ms": 427.2,
+   "input_tokens": 3824,
+   "cached_tokens": 0,
+   "cache_write_tokens": 0,
+   "output_tokens": 0
+  },
+  {
+   "case": "key_a_0",
+   "result": "HTTP 200, 1 answers (predicate)",
+   "latency_ms": 678.7,
+   "input_tokens": 3820,
+   "cached_tokens": 0,
+   "cache_write_tokens": 3666,
+   "output_tokens": 0
+  },
+  {
+   "case": "key_a_1",
+   "result": "HTTP 200, 1 answers (predicate)",
+   "latency_ms": 532.8,
+   "input_tokens": 3824,
+   "cached_tokens": 3666,
+   "cache_write_tokens": 0,
+   "output_tokens": 0
+  },
+  {
+   "case": "key_b_0",
+   "result": "HTTP 200, 1 answers (predicate)",
+   "latency_ms": 857.9,
+   "input_tokens": 3820,
+   "cached_tokens": 0,
+   "cache_write_tokens": 3666,
+   "output_tokens": 0
+  },
+  {
+   "case": "big_0",
+   "result": "HTTP 200, 1 answers (predicate)",
+   "latency_ms": 1201.8,
+   "input_tokens": 27610,
+   "cached_tokens": 0,
+   "cache_write_tokens": 27456,
+   "output_tokens": 0
+  },
+  {
+   "case": "big_1",
+   "result": "HTTP 200, 1 answers (predicate)",
+   "latency_ms": 953.8,
+   "input_tokens": 27614,
+   "cached_tokens": 27456,
+   "cache_write_tokens": 0,
+   "output_tokens": 0
+  },
+  {
+   "case": "big_2",
+   "result": "HTTP 200, 1 answers (predicate)",
+   "latency_ms": 654.7,
+   "input_tokens": 27610,
+   "cached_tokens": 27456,
+   "cache_write_tokens": 0,
+   "output_tokens": 0
+  }
+ ],
+ "tokens": {
+  "points": {
+   "input_words": [
+    [
+     0,
+     153
+    ],
+    [
+     1,
+     154
+    ],
+    [
+     10,
+     163
+    ],
+    [
+     100,
+     253
+    ],
+    [
+     1000,
+     1153
+    ]
+   ],
+   "choices": [
+    [
+     2,
+     125
+    ],
+    [
+     4,
+     137
+    ],
+    [
+     8,
+     161
+    ],
+    [
+     16,
+     17
+    ],
+    [
+     32,
+     305
+    ],
+    [
+     64,
+     497
+    ],
+    [
+     128,
+     881
+    ],
+    [
+     255,
+     17
+    ]
+   ],
+   "choices_desc": [
+    [
+     2,
+     139
+    ],
+    [
+     4,
+     165
+    ],
+    [
+     8,
+     217
+    ],
+    [
+     16,
+     321
+    ],
+    [
+     32,
+     17
+    ],
+    [
+     64,
+     17
+    ]
+   ],
+   "predicates": [
+    [
+     1,
+     166
+    ],
+    [
+     2,
+     315
+    ],
+    [
+     4,
+     613
+    ],
+    [
+     8,
+     1209
+    ],
+    [
+     16,
+     2401
+    ],
+    [
+     32,
+     4785
+    ],
+    [
+     64,
+     9553
+    ]
+   ],
+   "choice_questions": [
+    [
+     1,
+     150
+    ],
+    [
+     2,
+     283
+    ],
+    [
+     4,
+     549
+    ],
+    [
+     8,
+     1081
+    ],
+    [
+     16,
+     2145
+    ]
+   ],
+   "levels": [
+    [
+     2,
+     124
+    ],
+    [
+     3,
+     130
+    ],
+    [
+     5,
+     142
+    ],
+    [
+     10,
+     172
+    ]
+   ],
+   "instruction_words": [
+    [
+     0,
+     166
+    ],
+    [
+     10,
+     177
+    ],
+    [
+     100,
+     267
+    ]
+   ],
+   "name_long": [
+    [
+     1,
+     166
+    ]
+   ],
+   "name_none": [
+    [
+     0,
+     166
+    ]
+   ]
+  },
+  "input_words_slope": 1.0,
+  "choices_slope": -0.427,
+  "choices_desc_slope": -1.968,
+  "predicates_slope": 149.0,
+  "choice_questions_slope": 133.0,
+  "levels_slope": 6.0,
+  "instruction_words_slope": 1.01,
+  "output_tokens_all_zero": true
+ },
+ "latency": {
+  "rows": [
+   {
+    "series": "choices",
+    "x": 2,
+    "n": 10,
+    "median_ms": 550,
+    "min_ms": 316,
+    "max_ms": 998,
+    "input_tokens": 125
+   },
+   {
+    "series": "choices",
+    "x": 4,
+    "n": 10,
+    "median_ms": 554,
+    "min_ms": 434,
+    "max_ms": 826,
+    "input_tokens": 137
+   },
+   {
+    "series": "choices",
+    "x": 16,
+    "n": 10,
+    "median_ms": 611,
+    "min_ms": 371,
+    "max_ms": 2821,
+    "input_tokens": 209
+   },
+   {
+    "series": "choices",
+    "x": 77,
+    "n": 10,
+    "median_ms": 551,
+    "min_ms": 382,
+    "max_ms": 1064,
+    "input_tokens": 575
+   },
+   {
+    "series": "choices",
+    "x": 255,
+    "n": 10,
+    "median_ms": 602,
+    "min_ms": 491,
+    "max_ms": 2411,
+    "input_tokens": 1643
+   },
+   {
+    "series": "input_paras",
+    "x": 1,
+    "n": 10,
+    "median_ms": 795,
+    "min_ms": 480,
+    "max_ms": 5419,
+    "input_tokens": 221
+   },
+   {
+    "series": "input_paras",
+    "x": 20,
+    "n": 10,
+    "median_ms": 516,
+    "min_ms": 380,
+    "max_ms": 949,
+    "input_tokens": 1456
+   },
+   {
+    "series": "input_paras",
+    "x": 200,
+    "n": 10,
+    "median_ms": 685,
+    "min_ms": 557,
+    "max_ms": 10748,
+    "input_tokens": 13156
+   },
+   {
+    "series": "input_paras",
+    "x": 1000,
+    "n": 10,
+    "median_ms": 1033,
+    "min_ms": 588,
+    "max_ms": 1345,
+    "input_tokens": 65156
+   },
+   {
+    "series": "questions",
+    "x": 1,
+    "n": 10,
+    "median_ms": 521,
+    "min_ms": 343,
+    "max_ms": 3300,
+    "input_tokens": 169
+   },
+   {
+    "series": "questions",
+    "x": 10,
+    "n": 10,
+    "median_ms": 795,
+    "min_ms": 589,
+    "max_ms": 3068,
+    "input_tokens": 929
+   },
+   {
+    "series": "questions",
+    "x": 50,
+    "n": 10,
+    "median_ms": 1095,
+    "min_ms": 642,
+    "max_ms": 10317,
+    "input_tokens": 7009
+   },
+   {
+    "series": "questions",
+    "x": 100,
+    "n": 10,
+    "median_ms": 2326,
+    "min_ms": 1144,
+    "max_ms": 7284,
+    "input_tokens": 14609
+   },
+   {
+    "series": "questions",
+    "x": 200,
+    "n": 10,
+    "median_ms": 1984,
+    "min_ms": 1374,
+    "max_ms": 6770,
+    "input_tokens": 29809
+   },
+   {
+    "series": "questions",
+    "x": 400,
+    "n": 10,
+    "median_ms": 2283,
+    "min_ms": 1445,
+    "max_ms": 8766,
+    "input_tokens": 60209
+   }
+  ]
+ },
+ "crossq": {
+  "n_records": 256,
+  "mean_abs_shift_of_means": {
+   "q2_alone_vs_with_q1": 0.0322,
+   "q1_alone_vs_with_q2": 0.0205,
+   "q1_vs_its_copy_same_request": 0.0269
+  },
+  "max_abs_shift_of_means": {
+   "q2_alone_vs_with_q1": 0.335,
+   "q1_alone_vs_with_q2": 0.0825,
+   "q1_vs_its_copy_same_request": 0.12
+  },
+  "items_shift_gt_0.2": {
+   "q2_alone_vs_with_q1": 1,
+   "q1_alone_vs_with_q2": 0,
+   "q1_vs_its_copy_same_request": 0
+  },
+  "mean_within_variant_range": {
+   "q1:decision": 0.0544,
+   "q2:mentions_money": 0.0819,
+   "q1q2:decision": 0.0956,
+   "q1q2:mentions_money": 0.0644,
+   "q1q1:decision": 0.0612,
+   "q1q1:decision_copy": 0.0637
+  },
+  "n_items": 16
+ },
+ "scores": {
+  "n_answers": 288,
+  "mean_abs_err_by_levels": {
+   "2": {
+    "n": 48,
+    "pmax_formula": 0.0,
+    "p_nearest_level_formula": 0.0,
+    "one_minus_norm_entropy": 0.1869,
+    "one_minus_var_over_max": 0.1485,
+    "one_minus_sd_over_max": 0.2302,
+    "one_minus_mad_score": 0.1485,
+    "one_minus_mad_mode": 0.0,
+    "mass_within_1_of_score": 0.6304,
+    "mad_mode_vs_uniform": 0.0,
+    "mad_median_vs_uniform": 0.0
+   },
+   "3": {
+    "n": 48,
+    "pmax_formula": 0.0362,
+    "p_nearest_level_formula": 0.0291,
+    "one_minus_norm_entropy": 0.1413,
+    "one_minus_var_over_max": 0.2122,
+    "one_minus_sd_over_max": 0.1169,
+    "one_minus_mad_score": 0.1057,
+    "one_minus_mad_mode": 0.1565,
+    "mass_within_1_of_score": 0.4354,
+    "mad_mode_vs_uniform": 0.0018,
+    "mad_median_vs_uniform": 0.0029
+   },
+   "4": {
+    "n": 48,
+    "pmax_formula": 0.0863,
+    "p_nearest_level_formula": 0.0828,
+    "one_minus_norm_entropy": 0.1738,
+    "one_minus_var_over_max": 0.2364,
+    "one_minus_sd_over_max": 0.1127,
+    "one_minus_mad_score": 0.1138,
+    "one_minus_mad_mode": 0.1424,
+    "mass_within_1_of_score": 0.32,
+    "mad_mode_vs_uniform": 0.0,
+    "mad_median_vs_uniform": 0.0154
+   },
+   "5": {
+    "n": 48,
+    "pmax_formula": 0.1099,
+    "p_nearest_level_formula": 0.1104,
+    "one_minus_norm_entropy": 0.195,
+    "one_minus_var_over_max": 0.2527,
+    "one_minus_sd_over_max": 0.086,
+    "one_minus_mad_score": 0.1219,
+    "one_minus_mad_mode": 0.1613,
+    "mass_within_1_of_score": 0.2546,
+    "mad_mode_vs_uniform": 0.0023,
+    "mad_median_vs_uniform": 0.0023
+   },
+   "7": {
+    "n": 48,
+    "pmax_formula": 0.1565,
+    "p_nearest_level_formula": 0.2469,
+    "one_minus_norm_entropy": 0.2053,
+    "one_minus_var_over_max": 0.2913,
+    "one_minus_sd_over_max": 0.108,
+    "one_minus_mad_score": 0.1601,
+    "one_minus_mad_mode": 0.1856,
+    "mass_within_1_of_score": 0.149,
+    "mad_mode_vs_uniform": 0.0025,
+    "mad_median_vs_uniform": 0.0155
+   },
+   "10": {
+    "n": 48,
+    "pmax_formula": 0.1784,
+    "p_nearest_level_formula": 0.3103,
+    "one_minus_norm_entropy": 0.2008,
+    "one_minus_var_over_max": 0.3015,
+    "one_minus_sd_over_max": 0.1238,
+    "one_minus_mad_score": 0.1758,
+    "one_minus_mad_mode": 0.183,
+    "mass_within_1_of_score": 0.0837,
+    "mad_mode_vs_uniform": 0.0025,
+    "mad_median_vs_uniform": 0.0283
+   }
+  },
+  "identical_probabilities_different_confidence": 0,
+  "identical_probability_groups": 240,
+  "examples_dup": []
+ },
+ "readout": {
+  "n_answers": 1839,
+  "n_probabilities": 12665,
+  "share_on_0.01_grid": 1.0,
+  "distinct_values": 101,
+  "min_nonzero": 0.01,
+  "share_exact_zero": 0.6216,
+  "share_exact_one": 0.0387,
+  "sum_min": 1.0,
+  "sum_max": 1.0,
+  "sum_abs_dev_p95": 0.0,
+  "confidence_formula_max_abs_err": 0.005,
+  "confidence_formula_share_within_0.01": 1.0,
+  "confidence_formula_outliers": [],
+  "score_formula_max_abs_err": 0.0,
+  "choice_share_pmax_ge_0.995": 0.3634
+ }
+}

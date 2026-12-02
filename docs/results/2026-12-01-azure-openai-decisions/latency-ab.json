@@ -1,0 +1,307 @@
+{
+  "experiments": [
+    "a2az_azure_openai_decisions",
+    "b1_decision1",
+    "b1_decision11",
+    "a1_gpt6_luna",
+    "a1v_gpt6_luna_verbalized"
+  ],
+  "reference": "a2az_azure_openai_decisions",
+  "note": "same session, interleaved per example, concurrency 1, short labels; latency_ms is the HTTP call only (client rate-limit waits excluded)",
+  "datasets": {
+    "ace": {
+      "split": "dev",
+      "n": 60,
+      "warmup": 3,
+      "concurrency": 1,
+      "started_at": "2026-12-02T13:46:10.565282+00:00",
+      "finished_at": "2026-12-02T13:59:49.503268+00:00",
+      "by_experiment": {
+        "a2az_azure_openai_decisions": {
+          "n": 60,
+          "p50_ms": 685.5,
+          "p95_ms": 7527.1,
+          "mean_ms": 1388.7,
+          "min_ms": 315.8,
+          "max_ms": 12221.8,
+          "refusals": 0,
+          "errors": 0,
+          "ratio_vs_a2az_azure_openai_decisions": null
+        },
+        "b1_decision1": {
+          "n": 60,
+          "p50_ms": 347.1,
+          "p95_ms": 464.5,
+          "mean_ms": 357.1,
+          "min_ms": 289.0,
+          "max_ms": 562.3,
+          "refusals": 0,
+          "errors": 0,
+          "ratio_vs_a2az_azure_openai_decisions": {
+            "n_pairs": 60,
+            "median_ratio": 0.503,
+            "ci_low": 0.462,
+            "ci_high": 0.614
+          }
+        },
+        "b1_decision11": {
+          "n": 60,
+          "p50_ms": 278.4,
+          "p95_ms": 318.1,
+          "mean_ms": 260.9,
+          "min_ms": 112.5,
+          "max_ms": 388.4,
+          "refusals": 0,
+          "errors": 0,
+          "ratio_vs_a2az_azure_openai_decisions": {
+            "n_pairs": 60,
+            "median_ratio": 0.388,
+            "ci_low": 0.34,
+            "ci_high": 0.417
+          }
+        },
+        "a1_gpt6_luna": {
+          "n": 60,
+          "p50_ms": 3260.8,
+          "p95_ms": 8505.7,
+          "mean_ms": 4080.4,
+          "min_ms": 934.7,
+          "max_ms": 17166.9,
+          "refusals": 0,
+          "errors": 0,
+          "ratio_vs_a2az_azure_openai_decisions": {
+            "n_pairs": 60,
+            "median_ratio": 4.298,
+            "ci_low": 3.406,
+            "ci_high": 5.196
+          }
+        },
+        "a1v_gpt6_luna_verbalized": {
+          "n": 60,
+          "p50_ms": 3842.2,
+          "p95_ms": 13358.5,
+          "mean_ms": 5427.1,
+          "min_ms": 1419.5,
+          "max_ms": 23392.0,
+          "refusals": 0,
+          "errors": 0,
+          "ratio_vs_a2az_azure_openai_decisions": {
+            "n_pairs": 60,
+            "median_ratio": 5.246,
+            "ci_low": 3.715,
+            "ci_high": 7.392
+          }
+        }
+      },
+      "pairwise": {
+        "b1_decision1_over_a2az_azure_openai_decisions": {
+          "n_pairs": 60,
+          "median_ratio": 0.503,
+          "ci_low": 0.462,
+          "ci_high": 0.614
+        },
+        "b1_decision11_over_a2az_azure_openai_decisions": {
+          "n_pairs": 60,
+          "median_ratio": 0.388,
+          "ci_low": 0.34,
+          "ci_high": 0.417
+        },
+        "a1_gpt6_luna_over_a2az_azure_openai_decisions": {
+          "n_pairs": 60,
+          "median_ratio": 4.298,
+          "ci_low": 3.406,
+          "ci_high": 5.196
+        },
+        "a1v_gpt6_luna_verbalized_over_a2az_azure_openai_decisions": {
+          "n_pairs": 60,
+          "median_ratio": 5.246,
+          "ci_low": 3.715,
+          "ci_high": 7.392
+        },
+        "b1_decision11_over_b1_decision1": {
+          "n_pairs": 60,
+          "median_ratio": 0.783,
+          "ci_low": 0.71,
+          "ci_high": 0.832
+        },
+        "a1_gpt6_luna_over_b1_decision1": {
+          "n_pairs": 60,
+          "median_ratio": 8.438,
+          "ci_low": 7.861,
+          "ci_high": 11.367
+        },
+        "a1v_gpt6_luna_verbalized_over_b1_decision1": {
+          "n_pairs": 60,
+          "median_ratio": 10.577,
+          "ci_low": 8.226,
+          "ci_high": 14.737
+        },
+        "a1_gpt6_luna_over_b1_decision11": {
+          "n_pairs": 60,
+          "median_ratio": 12.214,
+          "ci_low": 9.783,
+          "ci_high": 17.135
+        },
+        "a1v_gpt6_luna_verbalized_over_b1_decision11": {
+          "n_pairs": 60,
+          "median_ratio": 13.993,
+          "ci_low": 11.681,
+          "ci_high": 21.586
+        },
+        "a1v_gpt6_luna_verbalized_over_a1_gpt6_luna": {
+          "n_pairs": 60,
+          "median_ratio": 1.188,
+          "ci_low": 1.048,
+          "ci_high": 1.477
+        }
+      }
+    },
+    "banking77": {
+      "split": "dev",
+      "n": 36,
+      "warmup": 3,
+      "concurrency": 1,
+      "started_at": "2026-12-02T13:59:52.139586+00:00",
+      "finished_at": "2026-12-02T14:06:35.454170+00:00",
+      "by_experiment": {
+        "a2az_azure_openai_decisions": {
+          "n": 36,
+          "p50_ms": 652.5,
+          "p95_ms": 7593.8,
+          "mean_ms": 1640.0,
+          "min_ms": 271.7,
+          "max_ms": 13360.9,
+          "refusals": 0,
+          "errors": 0,
+          "ratio_vs_a2az_azure_openai_decisions": null
+        },
+        "b1_decision1": {
+          "n": 36,
+          "p50_ms": 341.5,
+          "p95_ms": 831.5,
+          "mean_ms": 818.1,
+          "min_ms": 196.4,
+          "max_ms": 15789.0,
+          "refusals": 0,
+          "errors": 0,
+          "ratio_vs_a2az_azure_openai_decisions": {
+            "n_pairs": 36,
+            "median_ratio": 0.583,
+            "ci_low": 0.383,
+            "ci_high": 0.651
+          }
+        },
+        "b1_decision11": {
+          "n": 36,
+          "p50_ms": 288.7,
+          "p95_ms": 369.8,
+          "mean_ms": 266.3,
+          "min_ms": 129.3,
+          "max_ms": 420.9,
+          "refusals": 0,
+          "errors": 0,
+          "ratio_vs_a2az_azure_openai_decisions": {
+            "n_pairs": 36,
+            "median_ratio": 0.332,
+            "ci_low": 0.245,
+            "ci_high": 0.513
+          }
+        },
+        "a1_gpt6_luna": {
+          "n": 36,
+          "p50_ms": 1903.9,
+          "p95_ms": 4753.8,
+          "mean_ms": 2375.8,
+          "min_ms": 955.0,
+          "max_ms": 10621.7,
+          "refusals": 0,
+          "errors": 0,
+          "ratio_vs_a2az_azure_openai_decisions": {
+            "n_pairs": 36,
+            "median_ratio": 2.804,
+            "ci_low": 1.967,
+            "ci_high": 3.34
+          }
+        },
+        "a1v_gpt6_luna_verbalized": {
+          "n": 36,
+          "p50_ms": 2457.6,
+          "p95_ms": 10893.0,
+          "mean_ms": 4178.8,
+          "min_ms": 1295.3,
+          "max_ms": 17336.6,
+          "refusals": 0,
+          "errors": 0,
+          "ratio_vs_a2az_azure_openai_decisions": {
+            "n_pairs": 36,
+            "median_ratio": 3.325,
+            "ci_low": 2.691,
+            "ci_high": 3.913
+          }
+        }
+      },
+      "pairwise": {
+        "b1_decision1_over_a2az_azure_openai_decisions": {
+          "n_pairs": 36,
+          "median_ratio": 0.583,
+          "ci_low": 0.383,
+          "ci_high": 0.651
+        },
+        "b1_decision11_over_a2az_azure_openai_decisions": {
+          "n_pairs": 36,
+          "median_ratio": 0.332,
+          "ci_low": 0.245,
+          "ci_high": 0.513
+        },
+        "a1_gpt6_luna_over_a2az_azure_openai_decisions": {
+          "n_pairs": 36,
+          "median_ratio": 2.804,
+          "ci_low": 1.967,
+          "ci_high": 3.34
+        },
+        "a1v_gpt6_luna_verbalized_over_a2az_azure_openai_decisions": {
+          "n_pairs": 36,
+          "median_ratio": 3.325,
+          "ci_low": 2.691,
+          "ci_high": 3.913
+        },
+        "b1_decision11_over_b1_decision1": {
+          "n_pairs": 36,
+          "median_ratio": 0.7,
+          "ci_low": 0.53,
+          "ci_high": 0.867
+        },
+        "a1_gpt6_luna_over_b1_decision1": {
+          "n_pairs": 36,
+          "median_ratio": 4.825,
+          "ci_low": 4.193,
+          "ci_high": 5.841
+        },
+        "a1v_gpt6_luna_verbalized_over_b1_decision1": {
+          "n_pairs": 36,
+          "median_ratio": 6.868,
+          "ci_low": 4.824,
+          "ci_high": 10.672
+        },
+        "a1_gpt6_luna_over_b1_decision11": {
+          "n_pairs": 36,
+          "median_ratio": 6.566,
+          "ci_low": 5.859,
+          "ci_high": 9.958
+        },
+        "a1v_gpt6_luna_verbalized_over_b1_decision11": {
+          "n_pairs": 36,
+          "median_ratio": 11.413,
+          "ci_low": 7.21,
+          "ci_high": 16.371
+        },
+        "a1v_gpt6_luna_verbalized_over_a1_gpt6_luna": {
+          "n_pairs": 36,
+          "median_ratio": 1.341,
+          "ci_low": 1.033,
+          "ci_high": 1.741
+        }
+      }
+    }
+  }
+}

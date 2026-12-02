@@ -1,0 +1,15 @@
+# Azure OpenAI Decisions API (POST /openai/v1/decisions) on a gpt-6-luna deployment.
+# Same deployment as gpt-6-luna.yaml; only the endpoint and billing differ.
+name: gpt-6-luna-decisions
+provider: azure_openai
+deployment: gpt-6-luna
+pricing:
+  # USD per 1M tokens. Azure lists no separate Decisions meter; assume the gpt-6-luna Global
+  # Standard short-context input meters and OpenAI's "output tokens are not charged" rule.
+  input: 0.10
+  cached_input: 0.01
+  cache_write: 0.125
+  output: 0.0
+  source: >-
+    prices.azure.com retail API 2026-12-01 (6-luna ShortCo Inp/Cd Inp Std Gl) +
+    developers.openai.com/api/docs/guides/decisions (output not charged); unverified on Azure billing

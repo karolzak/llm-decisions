@@ -3,7 +3,9 @@
 Raw HTTP until the pinned openai SDK exposes `client.decisions` (>= 3.26.0).
 The endpoint follows the model config provider:
     openai        -> https://api.openai.com/v1/decisions with OPENAI_API_KEY
-    azure_openai  -> <azure openai base>/decisions with Entra ID (404 on Azure as of 2026-10)
+    azure_openai  -> <azure openai base>/decisions with Entra ID; `model` is the deployment
+                     name (Azure serves it on gpt-6-luna deployments since 2026-11; it was 404
+                     on 2026-10-12)
 
 Params:
     include_descriptions: bool  send catalog descriptions with each choice (default true)
@@ -74,6 +76,7 @@ class OpenAIDecisions(DecisionMethod):
             usage=Usage(
                 input_tokens=usage.get("input_tokens") or 0,
                 cached_tokens=details.get("cached_tokens") or 0,
+                cache_write_tokens=details.get("cache_write_tokens") or 0,
                 output_tokens=usage.get("output_tokens") or 0,
             ),
             extras={"id": payload.get("id"), "model": payload.get("model")},

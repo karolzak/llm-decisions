@@ -1,4 +1,4 @@
-# OpenAI platform (not Azure): Azure does not serve POST /v1/decisions yet.
+# OpenAI platform. The Azure variant of the Decisions API is gpt-6-luna-decisions.yaml.
 name: gpt-6-luna-openai
 provider: openai
 deployment: gpt-6-luna
