@@ -34,7 +34,7 @@ Paired bootstrap CIs (2,000 resamples) and exact McNemar tests:
 | Operations | Decision-1 | Decision-1.1 |
 |---|---|---|
 | Latency A/B, concurrency 1, same session, p50 / p95 | 328 / 756 ms | **123 / 173 ms** (2.7× / 4.4× faster) |
-| Deployment rate limit (this subscription) | 10 RPM, 10k TPM | **2,250 RPM, 2.25M TPM** |
+| Deployment rate limit (this subscription) | 10 RPM, 10k TPM (client throttle 9 RPM) | **2,250 RPM, 2.25M TPM** (client throttle 600 RPM per job) |
 | Price | $0.042 / 1M tokens | $0.042 / 1M tokens |
 | Input tokens per request: ACE / BANKING77 | 809–859 / 817 | 803–853 / **1,106** |
 | $ per 1k requests: ACE short / BANKING77 | 0.034 / 0.034 | 0.034 / **0.046** |
@@ -50,19 +50,31 @@ Paired bootstrap CIs (2,000 resamples) and exact McNemar tests:
 2. **BANKING77 regressed** by 3.1 points (significant, n = 3,080). The two models still agree on 92% of
    answers, so this is a modest, consistent loss rather than a different behaviour.
 3. **Unseen benchmarks (MInDS-14, ATIS, ContractNLI) are flat.** None of the differences is
-   significant. The large ACE gain does not carry over to datasets neither model was tuned on.
+   significant. The large ACE gain does not carry over to datasets we never optimised on.
 4. **Calibration is much better out of the box on ACE.** Raw ECE falls from 0.11/0.22 to 0.025.
    T fitted with test-split cross-validation is 1.04 (verbose) and 0.88 (short), versus 1.74 and
    2.70 for Decision-1, so Decision-1.1 needs essentially no temperature scaling. BANKING77
    calibration is slightly worse (ECE 0.015 → 0.024, T ≈ 1 for both).
    ![calibration](calibration.png)
-5. **Possible ACE train contamination, and why T fitted on the calibration split is
-   misleading.**
-   - The ACE calibration split comes from the public `train.json`. Decision-1.1 scores
-     0.956 / 0.978 there but 0.837 / 0.866 on the official test file, an 11–12-point gap.
-     Decision-1's gap is 1–5 points, and BANKING77 shows no such gap for either model.
-   - This fits the hypothesis that ACE train (or close variants) was in Decision-1.1's
-     training data. It is a hypothesis, not proven.
+5. **The stronger models score about 11 points lower on ACE test than on the calibration
+   split. Trust the sealed test, and don't fit T on ACE calibration.**
+   - The ACE calibration split comes from the public `train.json`; test is the official test
+     file. Accuracy, verbose / short:
+
+     | Model | Calibration (720) | Test (1,100) | Gap |
+     |---|---|---|---|
+     | Decision-1.1 | 0.956 / 0.978 | 0.837 / 0.866 | 12 / 11 pts |
+     | Azure OpenAI Decisions (GPT-6 Luna, sibling study) | 0.957 / 0.963 | 0.848 / 0.862 | 11 / 10 pts |
+     | Decision-1 | 0.792 / 0.629 | 0.741 / 0.619 | 5 / 1 pts |
+
+     BANKING77 has no such gap: test is about 2 points *higher* than calibration for both
+     models.
+   - The gap is not specific to Decision-1.1. This data can't separate two possible causes:
+     - **The train-derived split is easier.** ACE train labels agree 100% with an LLM teacher
+       field, so train was apparently filtered for LLM agreement, and strong models saturate on
+       it. Prompted GPT-6 Luna already dropped 23 points in the
+       [ACE baseline](../2026-10-13-ace-baseline/README.md).
+     - **Public ACE train data is in the newer models' training data.**
    - Practical consequences:
      - Trust the sealed-test numbers.
      - T fitted on ACE calibration (0.60 / 0.45) is biased towards sharpening. Applying it
@@ -71,8 +83,9 @@ Paired bootstrap CIs (2,000 resamples) and exact McNemar tests:
    - The "Calibration split vs test accuracy" table in `comparison.md` has the details.
 6. **It is faster and has far more headroom.** Request latency is 2.7× lower at p50 and 4.4×
    lower at p95 in a same-session A/B. Each job was capped at 600 RPM on the client and four
-   jobs ran in parallel; Decision-1's limit is 9 RPM. All 8,720 benchmark requests finished in
-   about 12 minutes, where Decision-1 would need about 16 hours at 9 RPM.
+   jobs ran in parallel. Decision-1's deployment allows 10 RPM, and its runs use a 9 RPM client
+   throttle. All 8,720 benchmark requests finished in about 12 minutes, where Decision-1 would
+   need about 16 hours at its 9 RPM throttle.
 7. **Cost per request rises with many options.**
    - The price per token is unchanged, but Decision-1.1 bills **13.8 tokens per option**
      against 10.0 for Decision-1, because the Gemma tokenizer splits label names differently.
@@ -83,7 +96,8 @@ Paired bootstrap CIs (2,000 resamples) and exact McNemar tests:
 
    | Probe | Decision-1 | Decision-1.1 |
    |---|---|---|
-   | Billed tokens fit tokenizer | Qwen3.5-9B (67% exact) | **Gemma 4 26B-A4B (100% exact)**, 38 hidden prompt tokens |
+   | Billed tokens fit tokenizer | Qwen3.5-9B (67% exact) | **Gemma 4 26B-A4B (100% exact)** |
+   | Hidden template tokens (billed beyond the state, minus the probe's own 18) | ≈21 (39 − 18) | ≈20 (38 − 18) |
    | Deterministic across repeats | no (max \|ΔP\| 0.043) | **yes** (bit-identical) |
    | Option-order sensitivity (mean TV) | 0.014 ACE / 0.004 BANKING77 | **0.000 / 0.000** |
    | Logit grid (bf16-like quantization) | 0.125 step | none detected |
@@ -95,6 +109,15 @@ Paired bootstrap CIs (2,000 resamples) and exact McNemar tests:
 
    Ask questions separately rather than combined, because combining them shifts probabilities
    by up to 0.15.
+
+   The hidden-template row uses the same method for both models. The `tokens` probe varies
+   only the state. For each state it subtracts the best tokenizer's count of the state from the
+   billed input tokens, and takes the most common result: 39 for Decision-1 (Qwen3.5) and 38
+   for Decision-1.1 (Gemma 4, constant on all 18 states). That count still includes the probe's
+   own question and options ("Is the text in English?", yes / no with descriptions), which are
+   18 tokens in both tokenizers. Subtracting them leaves ≈21 for Decision-1, which matches
+   [`docs/summary.md`](../../summary.md), and ≈20 for Decision-1.1. The hidden template is
+   about the same size.
 
 ### Caveats
 
@@ -109,7 +132,17 @@ Paired bootstrap CIs (2,000 resamples) and exact McNemar tests:
   for Decision-1 and 16 here, so it is not compared.
 - **Benchmark-run latencies are not comparable across models.** They were measured while
   four jobs ran in parallel. Use the A/B row for comparisons. Decision-1's 0.12 examples/s
-  reflects its 9 RPM client limit, not model speed.
+  reflects its 9 RPM client throttle (the deployment allows 10 RPM), not model speed.
+- **The pooled ACE P(gold) Spearman in `comparison.md` is near zero (0.04)**, even though top-1
+  agreement is 60–71%.
+  - It is not a join error: all 1,100 IDs and gold labels match.
+  - The pooled ranking mixes items from all gold classes, so class-level offsets dominate it,
+    and the two models' offsets point in opposite directions. Decision-1 over-predicts
+    Non-Compliant: its mean P(gold) is 0.94 on Non-Compliant items but 0.46 (verbose) and 0.14
+    (short) on Not-Applicable items. Decision-1.1 is highest on Not-Applicable (0.98 / 0.93).
+  - Within each gold class the Spearman is 0.46–0.69 (mean 0.56 verbose, 0.59 short). See
+    "P(gold) by gold class" in `comparison.md`.
+  - BANKING77 doesn't have this problem (pooled 0.87, within-class mean 0.79).
 
 ![reliability](reliability.png)
 ![risk-coverage](risk_coverage.png)
@@ -122,7 +155,7 @@ Paired bootstrap CIs (2,000 resamples) and exact McNemar tests:
 | Model config | `configs/models/decision-1.yaml` | `configs/models/decision-1.1.yaml` |
 | Experiment | `b1_decision1` | `b1_decision11` (same method and parameters) |
 | Probe target | `decision-1` | `decision-1.1` |
-| Foundry deployment | `Decision-1` (Microsoft-Decision-1 v1, GlobalStandard, 10 RPM) | `Decision-1.1` (Microsoft-Decision-1.1 v1, GlobalStandard, 2,250 RPM), same resource, created 2026-11-18 |
+| Foundry deployment | `Decision-1` (Microsoft-Decision-1 v1, GlobalStandard, 10 RPM; client throttle 9 RPM) | `Decision-1.1` (Microsoft-Decision-1.1 v1, GlobalStandard, 2,250 RPM; client throttle 600 RPM), same resource, created 2026-11-18 |
 | Model reported in responses | `microsoft-decision-1` | `microsoft-decision-1.1` |
 | Price (GlobalStandard) | $0.042 / 1M tokens | $0.042 / 1M tokens (retail API, meter "Decision 1.1 Gl 1M Tokens") |
 
@@ -136,13 +169,13 @@ No code changes were needed, only new configs.
 | 1 | ACE, verbose catalog: calibration 720 + test 1100 | 1,820 | Main product benchmark. Gives accuracy, macro-F1, NLL/ECE, temperature T fitted on calibration, AURC and acc@80. |
 | 2 | ACE, short catalog: calibration 720 + test 1100 | 1,820 | Decision-1 relied heavily on criteria descriptions (0.74 → 0.62 accuracy, T 1.65 → 2.75). Does 1.1 still need them? |
 | 3 | BANKING77, short: calibration 2000 + test 3080 | 5,080 | 77-way intent classification. Large n, so it gives the tightest confidence intervals and the clearest calibration signal. |
-| 4 | Unseen R19 items: MInDS-14, ATIS, ContractNLI | 649 | Benchmarks we never optimised on. Checks generalization and whether ACE/BANKING77 gains transfer or might come from contamination. |
+| 4 | Unseen R19 items: MInDS-14, ATIS, ContractNLI | 649 | Benchmarks we never optimised on. Checks whether the ACE and BANKING77 changes carry over to other data. |
 | 5 | Mechanics probes: all 12, with the default settings of the October Decision-1 run | 1,286 | Cheap forensics: order sensitivity, determinism, prompt and tokenizer overhead, option limit, how cost scales with the option count, and the logit grid and confidence formula. The plan was 6 probes, but the high rate limit made the full set cheap. |
 | 6 | Latency A/B, ACE short dev, both models measured in parallel from the same machine | 2 × 125 | The October Decision-1 latencies came from another network path and aren't comparable. Both models are re-measured in the same session. |
 
 In total that is about 10.8k Decision-1.1 requests (including a 20-request smoke test), costing
-**$0.41**. The plan had assumed the default 9 requests per minute, which would take about 20
-hours. The deployment allows 2,250 RPM, so `max_rpm` was raised to 600 with concurrency 8 in
+**$0.41**. The plan had assumed the 9 requests-per-minute client throttle copied from Decision-1
+(whose deployment allows 10), which would take about 20 hours. The deployment allows 2,250 RPM, so `max_rpm` was raised to 600 with concurrency 8 in
 `configs/experiments/b1_decision11.yaml` and `configs/probe_targets/decision-1.1.yaml`.
 
 Decision-1 is **not** rerun for items 1–5. It is compared using the committed compact references

@@ -31,7 +31,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
-from scipy.stats import binomtest  # noqa: E402
+from scipy.stats import binomtest, spearmanr  # noqa: E402
 
 from edb.calibration.metrics import evaluate  # noqa: E402
 from edb.calibration.temperature import apply_temperature, fit_temperature  # noqa: E402
@@ -210,6 +210,27 @@ def score_side(test: list[Prediction], cal: list[Prediction], labels: list[str]
     return out
 
 
+def p_gold_by_class(old: dict[str, Prediction], new: dict[str, Prediction],
+                    labels: list[str]) -> list[dict[str, Any]]:
+    """P(gold) agreement within each gold class. The pooled Spearman also ranks items across
+    classes, so class-level offsets (a model that over-predicts one class gives all of that
+    class's items a high P(gold)) can swamp item-level agreement."""
+    ids = [i for i in sorted(set(old) & set(new))
+           if old[i].ok and old[i].probabilities and new[i].ok and new[i].probabilities]
+    rows = []
+    for lab in labels:
+        pairs = np.array([(old[i].probabilities.get(lab, 0.0), new[i].probabilities.get(lab, 0.0))
+                          for i in ids if old[i].gold == lab])
+        if len(pairs) < 3:
+            continue
+        po, pn = pairs[:, 0], pairs[:, 1]
+        rows.append({"gold": lab, "n": len(pairs), "mean_p_gold_old": float(po.mean()),
+                     "mean_p_gold_new": float(pn.mean()),
+                     "spearman": float(spearmanr(po, pn)[0]) if po.std() and pn.std()
+                     else float("nan")})
+    return rows
+
+
 def compare_benchmark(dataset: str, catalog: str) -> dict[str, Any] | None:
     labels = dataset_labels(dataset)
     new_test, new_run, _ = load_side(dataset, NEW, catalog, "test")
@@ -245,6 +266,12 @@ def compare_benchmark(dataset: str, catalog: str) -> dict[str, Any] | None:
     paired = paired_stats(sides[OLD]["ok"], sides[NEW]["ok"], sides[OLD]["nll_items"],
                           sides[NEW]["nll_items"])
     agree = agreement_stats({i: old_test[i] for i in ids}, {i: new_test[i] for i in ids}, labels)
+    by_class = p_gold_by_class({i: old_test[i] for i in ids}, {i: new_test[i] for i in ids},
+                               labels)
+    agree["p_gold_spearman_within_class_mean"] = float(np.nanmean(
+        [r["spearman"] for r in by_class])) if by_class else None
+    if len(labels) <= 10:
+        agree["p_gold_by_class"] = by_class
     for s in sides.values():
         s.pop("ok")
         s.pop("nll_items")
@@ -343,8 +370,18 @@ def compare_probes() -> list[dict[str, Any]] | None:
     old = json.loads(D1_PROBES.read_text(encoding="utf-8"))
     (OUT / "summary-decision-1.1-probes.json").write_text(json.dumps(new, indent=1) + "\n",
                                                            encoding="utf-8")
-    return [{"probe": label, "Decision-1": _get(old, path), "Decision-1.1": _get(new, path)}
+    rows = [{"probe": label, "Decision-1": _get(old, path), "Decision-1.1": _get(new, path)}
             for label, path in PROBE_KEYS]
+
+    def overhead(s: dict[str, Any]) -> Any:
+        tok = _get(s, "probes.tokens.result") or {}
+        return tok.get("tokenizer_fits", {}).get(tok.get("best_tokenizer"), {}) \
+            .get("hidden_prompt_tokens")
+
+    rows.insert(8, {"probe": "tokens: billed tokens beyond the state (best tokenizer; includes "
+                             "18 tokens of the probe's own question and options)",
+                    "Decision-1": overhead(old), "Decision-1.1": overhead(new)})
+    return rows
 
 
 def probe_spend() -> float:
@@ -605,7 +642,9 @@ def run_compare() -> int:
             - b["sides"][k]["raw"]["accuracy"]}
             for b in benches for k in (OLD, NEW)]), "",
             "Calibration splits are derived from each dataset's public train file; test is the "
-            "official test file.", ""]
+            "official test file. ACE train labels agree 100% with an LLM teacher field, so its "
+            "train-derived splits are easier than its test set (see "
+            "docs/results/2026-10-13-ace-baseline).", ""]
     for b in benches:
         if b["decision1_source"] == "reference" and not b["sides"][OLD]["full_distributions"]:
             md.append(f"- {bench_name(b)}: Decision-1 Brier, T and ECE after T are the published "
@@ -620,7 +659,19 @@ def run_compare() -> int:
             "only D1.1 correct": b["agreement"]["only_run_correct"],
             "both wrong": b["agreement"]["both_wrong"],
             "same answer when both wrong": b["agreement"]["same_answer_when_both_wrong"],
-            "P(gold) Spearman": b["agreement"]["p_gold_spearman"]} for b in benches]), ""]
+            "P(gold) Spearman": b["agreement"]["p_gold_spearman"],
+            "P(gold) Spearman within gold class (mean)":
+                b["agreement"]["p_gold_spearman_within_class_mean"]} for b in benches]), "",
+            "The pooled P(gold) Spearman ranks items across gold classes as well as within them. "
+            "When the two models favour different classes, those class-level offsets dominate "
+            "the ranking, so the within-class column is the better measure of whether they rank "
+            "the same items as easy or hard.", ""]
+        by_class = [{"benchmark": bench_name(b), "gold": r["gold"], "n": r["n"],
+                     "mean P(gold) D1": r["mean_p_gold_old"],
+                     "mean P(gold) D1.1": r["mean_p_gold_new"], "Spearman": r["spearman"]}
+                    for b in benches for r in b["agreement"].get("p_gold_by_class", [])]
+        if by_class:
+            md += ["### P(gold) by gold class", "", _table(by_class), ""]
         md += ["## Operations (benchmark runs)", "", _table([{
             "benchmark": bench_name(b), "model": NAMES[k],
             "p50 ms": b["ops"].get(k, {}).get("latency_p50_ms"),

@@ -43,3 +43,24 @@ def test_partial_reference_skips_brier_and_temperature(cdm):
     s = cdm.score_side(partial, partial, labels)
     assert not s["full_distributions"] and s["T"] is None and s["raw"]["brier"] is None
     assert s["raw"]["accuracy"] == 0.0 and s["raw"]["nll"] == pytest.approx(-np.log(0.3))
+
+
+def test_p_gold_by_class_separates_class_offsets_from_item_ranking(cdm):
+    # Both models rank items identically within each class, but favour opposite classes, so
+    # the pooled Spearman is strongly negative while every within-class Spearman is 1.
+    def preds(offsets):
+        out = {}
+        for lab, base in zip(["a", "b"], offsets, strict=True):
+            for k in range(5):
+                p = base + 0.01 * k
+                out[f"{lab}{k}"] = Prediction(run_id="r", example_id=f"{lab}{k}", gold=lab,
+                                              predicted=lab, probabilities={lab: p})
+        return out
+
+    old, new = preds([0.9, 0.1]), preds([0.1, 0.9])
+    rows = cdm.p_gold_by_class(old, new, ["a", "b"])
+    assert [r["gold"] for r in rows] == ["a", "b"]
+    assert all(r["n"] == 5 and r["spearman"] == pytest.approx(1.0) for r in rows)
+    assert rows[0]["mean_p_gold_old"] > rows[0]["mean_p_gold_new"]
+    pooled = cdm.agreement_stats(old, new, ["a", "b"])["p_gold_spearman"]
+    assert pooled < 0

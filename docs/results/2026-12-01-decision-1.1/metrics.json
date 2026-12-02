@@ -154,7 +154,31 @@
      "Compliant": 0.285,
      "Non-Compliant": 0.406,
      "Not-Applicable": 0.309
-    }
+    },
+    "p_gold_spearman_within_class_mean": 0.5583195883634532,
+    "p_gold_by_class": [
+     {
+      "gold": "Compliant",
+      "n": 380,
+      "mean_p_gold_old": 0.5903057184210526,
+      "mean_p_gold_new": 0.6510845610772173,
+      "spearman": 0.5590348042302296
+     },
+     {
+      "gold": "Non-Compliant",
+      "n": 400,
+      "mean_p_gold_old": 0.9413280725000002,
+      "mean_p_gold_new": 0.7675177761141174,
+      "spearman": 0.6602554979958936
+     },
+     {
+      "gold": "Not-Applicable",
+      "n": 320,
+      "mean_p_gold_old": 0.459569453125,
+      "mean_p_gold_new": 0.9823894587715216,
+      "spearman": 0.4556684628642364
+     }
+    ]
    }
   },
   {
@@ -311,7 +335,31 @@
      "Compliant": 0.306,
      "Non-Compliant": 0.404,
      "Not-Applicable": 0.29
-    }
+    },
+    "p_gold_spearman_within_class_mean": 0.5885853710536377,
+    "p_gold_by_class": [
+     {
+      "gold": "Compliant",
+      "n": 380,
+      "mean_p_gold_old": 0.6214729842105263,
+      "mean_p_gold_new": 0.7020342589646357,
+      "spearman": 0.6157408493304352
+     },
+     {
+      "gold": "Non-Compliant",
+      "n": 400,
+      "mean_p_gold_old": 0.93311959,
+      "mean_p_gold_new": 0.7853740767843951,
+      "spearman": 0.6936961772580846
+     },
+     {
+      "gold": "Not-Applicable",
+      "n": 320,
+      "mean_p_gold_old": 0.14351133437500002,
+      "mean_p_gold_new": 0.9325717067133603,
+      "spearman": 0.4563190865723933
+     }
+    ]
    }
   },
   {
@@ -445,7 +493,8 @@
     "error_correlation_phi": 0.7492,
     "p_gold_pearson": 0.9005,
     "p_gold_spearman": 0.8706,
-    "mean_js_divergence": null
+    "mean_js_divergence": null,
+    "p_gold_spearman_within_class_mean": 0.7850254761378858
    }
   }
  ],
@@ -667,6 +716,11 @@
    "probe": "tokens: billed tokens for 'hello'",
    "Decision-1": 40,
    "Decision-1.1": 39
+  },
+  {
+   "probe": "tokens: billed tokens beyond the state (best tokenizer; includes 18 tokens of the probe's own question and options)",
+   "Decision-1": 39,
+   "Decision-1.1": 38
   },
   {
    "probe": "cardinality: tokens per option",

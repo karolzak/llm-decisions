@@ -26,17 +26,30 @@ T and ECE after T: temperature fitted on each model's own calibration split and 
 | BANKING77 short | Decision-1 | 0.847 | 0.870 | -0.023 |
 | BANKING77 short | Decision-1.1 | 0.817 | 0.839 | -0.022 |
 
-Calibration splits are derived from each dataset's public train file; test is the official test file.
+Calibration splits are derived from each dataset's public train file; test is the official test file. ACE train labels agree 100% with an LLM teacher field, so its train-derived splits are easier than its test set (see docs/results/2026-10-13-ace-baseline).
 
 - BANKING77 short: Decision-1 Brier, T and ECE after T are the published values (the committed 77-label reference stores only P(gold) and P(predicted)).
 
 ## Agreement between the models
 
-| benchmark | n | top-1 agreement | kappa | only D1 correct | only D1.1 correct | both wrong | same answer when both wrong | P(gold) Spearman |
-|---|---|---|---|---|---|---|---|---|
-| ACE verbose | 1100 | 0.713 | 0.554 | 0.093 | 0.189 | 0.070 | 0.922 | 0.036 |
-| ACE short | 1100 | 0.605 | 0.374 | 0.071 | 0.318 | 0.063 | 0.899 | 0.041 |
-| BANKING77 short | 3080 | 0.919 | 0.918 | 0.047 | 0.017 | 0.114 | 0.849 | 0.871 |
+| benchmark | n | top-1 agreement | kappa | only D1 correct | only D1.1 correct | both wrong | same answer when both wrong | P(gold) Spearman | P(gold) Spearman within gold class (mean) |
+|---|---|---|---|---|---|---|---|---|---|
+| ACE verbose | 1100 | 0.713 | 0.554 | 0.093 | 0.189 | 0.070 | 0.922 | 0.036 | 0.558 |
+| ACE short | 1100 | 0.605 | 0.374 | 0.071 | 0.318 | 0.063 | 0.899 | 0.041 | 0.589 |
+| BANKING77 short | 3080 | 0.919 | 0.918 | 0.047 | 0.017 | 0.114 | 0.849 | 0.871 | 0.785 |
+
+The pooled P(gold) Spearman ranks items across gold classes as well as within them. When the two models favour different classes, those class-level offsets dominate the ranking, so the within-class column is the better measure of whether they rank the same items as easy or hard.
+
+### P(gold) by gold class
+
+| benchmark | gold | n | mean P(gold) D1 | mean P(gold) D1.1 | Spearman |
+|---|---|---|---|---|---|
+| ACE verbose | Compliant | 380 | 0.590 | 0.651 | 0.559 |
+| ACE verbose | Non-Compliant | 400 | 0.941 | 0.768 | 0.660 |
+| ACE verbose | Not-Applicable | 320 | 0.460 | 0.982 | 0.456 |
+| ACE short | Compliant | 380 | 0.621 | 0.702 | 0.616 |
+| ACE short | Non-Compliant | 400 | 0.933 | 0.785 | 0.694 |
+| ACE short | Not-Applicable | 320 | 0.144 | 0.933 | 0.456 |
 
 ## Operations (benchmark runs)
 
@@ -70,6 +83,7 @@ Decision-1 operational numbers come from October 2026 runs on a different networ
 | determinism: choice flips (BANKING77) | 0.000 | 0.000 |
 | tokens: best-fitting tokenizer | Qwen/Qwen3.5-9B | google/gemma-4-26B-A4B |
 | tokens: billed tokens for 'hello' | 40 | 39 |
+| tokens: billed tokens beyond the state (best tokenizer; includes 18 tokens of the probe's own question and options) | 39 | 38 |
 | cardinality: tokens per option | 10.040 | 13.760 |
 | cardinality: tokens at k=0 | 45.100 | 47.100 |
 | cardinality: accuracy at k=77 | 0.812 | 0.875 |

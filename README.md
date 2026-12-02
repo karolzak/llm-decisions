@@ -97,7 +97,8 @@ New datasets need only a YAML config: see [docs/setup.md](docs/setup.md#adding-a
 | Part 1 | ACE | BANKING77 |
 |---|---|---|
 | GPT-6 Luna (best variant) | 0.707 | 0.829 |
-| Microsoft-Decision-1 (best catalog) | **0.741** | **0.870** |
+| Microsoft-Decision-1 (best catalog) | 0.741 | **0.870** |
+| Microsoft-Decision-1.1 (best catalog, Dec 2026) | 0.866 | 0.839 |
 | Embeddings + logistic regression (supervised) | 0.844 | 0.944 |
 
 | Part 2 (gpt-oss-20b) | ACE | BANKING77 |
@@ -111,6 +112,11 @@ New datasets need only a YAML config: see [docs/setup.md](docs/setup.md#adding-a
 **Findings.**
 - **Decision-1** is the best zero-shot product on both datasets, and on BANKING77 its
   probabilities are calibrated out of the box (not on ACE, where it is overconfident).
+- **Decision-1.1** (November 2026, rebuilt on Gemma 4 26B-A4B) reaches 0.866 on ACE, up from
+  0.741. That ties with the Azure OpenAI Decisions API (0.862 on the same 1,100 items). It is
+  calibrated out of the box on ACE and 2.7× faster. On BANKING77 it falls to 0.839, so
+  Decision-1 is still best there (0.870). Details:
+  [Decision-1.1 vs Decision-1](docs/results/2026-12-01-decision-1.1/README.md).
 - **Within gpt-oss-20b**, a one-pass readout nearly matches generation on intent routing (at
   1/8 of the latency), but collapses on compliance, which needs reasoning.
 - **The decision is already in the mid-layer activations:** a linear head trained on them
