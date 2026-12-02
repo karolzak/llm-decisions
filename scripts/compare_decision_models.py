@@ -64,12 +64,22 @@ N_BOOT = 2000
 
 
 # ---------------------------------------------------------------------- unseen
-def unseen_path(target: str) -> Path:
-    return OUT / f"unseen-{target}.jsonl"
+def unseen_path(target: str, out_dir: Path = OUT) -> Path:
+    return out_dir / f"unseen-{target}.jsonl"
 
 
-async def query_unseen(target: str, pause_s: float) -> None:
-    """Same requests as r19_unseen_eval.query_decision1, for any systemone probe target."""
+def unseen_record(item_id: str, r: Any) -> dict[str, Any]:
+    a = r.answers["decision"]
+    rec = {"id": item_id, "probabilities": a.probabilities, "input_tokens": r.input_tokens,
+           "output_tokens": r.output_tokens, "latency_ms": round(r.latency_ms, 1),
+           "model": r.model}
+    if a.type != "choice" or not a.probabilities:  # e.g. an Azure OpenAI Decisions refusal
+        rec.update(type=a.type, error=a.type if a.type == "refusal" else "no probabilities")
+    return rec
+
+
+async def query_unseen(target: str, pause_s: float, out_dir: Path = OUT) -> None:
+    """Same requests as r19_unseen_eval.query_decision1, for any decision probe target."""
     import httpx
     from azure.core.exceptions import ClientAuthenticationError
 
@@ -77,7 +87,7 @@ async def query_unseen(target: str, pause_s: float) -> None:
     from edb.probing.clients import load_probe_target, make_client
     from edb.providers.retry import HTTPError
 
-    out = unseen_path(target)
+    out = unseen_path(target, out_dir)
     out.parent.mkdir(parents=True, exist_ok=True)
     done = {r["id"] for r in r19.read_jsonl(out)}
     todo = [i for i in r19.read_jsonl(r19.ITEMS) if i["id"] not in done]
@@ -98,12 +108,7 @@ async def query_unseen(target: str, pause_s: float) -> None:
                         if attempt == 9:
                             raise
                         await asyncio.sleep(10 * (attempt + 1))
-                f.write(json.dumps({"id": item["id"],
-                                    "probabilities": r.answers["decision"].probabilities,
-                                    "input_tokens": r.input_tokens,
-                                    "output_tokens": r.output_tokens,
-                                    "latency_ms": round(r.latency_ms, 1),
-                                    "model": r.model}) + "\n")
+                f.write(json.dumps(unseen_record(item["id"], r)) + "\n")
                 f.flush()
                 if n % 25 == 0:
                     print(f"[{target}] {n}/{len(todo)}", flush=True)
