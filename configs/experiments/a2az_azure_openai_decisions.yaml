@@ -1,0 +1,17 @@
+id: a2az_azure_openai_decisions
+description: GPT-6 Luna via the Azure OpenAI Decisions API (choice question).
+leaderboards: [product]
+dataset: ace
+label_catalogs: [short, verbose]
+method:
+  type: openai_decisions
+  model: gpt-6-luna-decisions   # Azure OpenAI deployment, Entra ID
+  params:
+    include_descriptions: true
+run:
+  concurrency: 8
+  max_rpm: 400        # our deployment: GlobalStandard, 500 capacity units (500K TPM)
+  max_retries: 12
+notes: >-
+  Azure counterpart of a2_openai_decisions. Azure serves /openai/v1/decisions on gpt-6-luna
+  deployments since 2026-11 (see docs/results/2026-12-01-azure-openai-decisions/).

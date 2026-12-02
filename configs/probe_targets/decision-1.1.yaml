@@ -1,0 +1,10 @@
+name: decision-1.1
+kind: systemone
+description: Microsoft-Decision-1.1 on Microsoft Foundry (post-trained Gemma 4 26B-A4B).
+url: settings:decision1_url
+auth: entra
+model: Decision-1.1   # Foundry deployment name (configs/models/decision-1.1.yaml)
+max_options: 255      # TypeSafe systemone schema limit (Decision-1.1 docs do not state one)
+concurrency: 8
+max_rpm: 600          # deployment limit: 2250 requests/min, 2.25M tokens/min (Decision-1: 10 RPM)
+max_retries: 12

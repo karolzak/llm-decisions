@@ -1,0 +1,27 @@
+{
+ "tokenizer": "google/gemma-4-26B-A4B",
+ "filler_tokens": 11,
+ "varied_tokens_per_char": 0.1813,
+ "ace/short": {
+  "options": 0
+ },
+ "ace/verbose": {
+  "options": 3,
+  "max": 21,
+  "median": 20
+ },
+ "banking77/short": {
+  "options": 0
+ },
+ "contractnli/r19": {
+  "options": 3,
+  "max": 12,
+  "median": 10
+ },
+ "probe_description_tokens": {
+  "end_150": 1656,
+  "varied_150": 1645,
+  "end_040": 446,
+  "mid_050_150": 1656
+ }
+}

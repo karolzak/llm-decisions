@@ -14,15 +14,15 @@ particular Azure subscription is stored in the repository. Everything experiment
 
   | Deployment (default name) | Model | Used by |
   |---|---|---|
-  | `gpt-6-luna` | GPT-6 Luna (Azure OpenAI, Responses API) | A1, A1v |
+  | `gpt-6-luna` | GPT-6 Luna (Azure OpenAI, Responses API and Decisions API) | A1, A1v, A2az |
   | `Decision-1` | Microsoft-Decision-1 v1 | B1 |
   | `text-embedding-3-large` | text-embedding-3-large | S1 |
 
   Your identity needs a data-plane role on the resource, e.g. *Cognitive Services User*.
 - Optional, for the C-series: an Azure ML workspace with a GPU cluster (see
   [azure-ml.md](azure-ml.md)), or any Linux machine with an 80 GB GPU.
-- Optional, for A2: an OpenAI platform key (`OPENAI_API_KEY`). Azure does not serve the
-  OpenAI Decisions API yet.
+- Optional, for A2: an OpenAI platform key (`OPENAI_API_KEY`). Azure serves the same API as
+  A2az (`/openai/v1/decisions` on the `gpt-6-luna` deployment, Entra ID, no key needed).
 
 ## Install and configure
 
@@ -39,10 +39,10 @@ uv run pytest
 |---|---|
 | `AZURE_SUBSCRIPTION_ID`, `AZURE_RESOURCE_GROUP` | Azure ML client (C-series jobs) |
 | `AZURE_TENANT_ID` | optional, pins the Entra tenant |
-| `AZURE_AI_RESOURCE`, `AZURE_AI_PROJECT` | Foundry resource + project. Endpoints are derived as `https://<resource>.openai.azure.com/openai/v1/` (Responses / embeddings) and `https://<resource>.services.ai.azure.com/providers/microsoft/v1/systemone` (Decision-1) |
+| `AZURE_AI_RESOURCE`, `AZURE_AI_PROJECT` | Foundry resource + project. Endpoints are derived as `https://<resource>.openai.azure.com/openai/v1/` (Responses / embeddings; `.../decisions` for A2az) and `https://<resource>.services.ai.azure.com/providers/microsoft/v1/systemone` (Decision-1) |
 | `AZURE_OPENAI_BASE_URL`, `AZURE_AI_ENDPOINT` | optional explicit endpoint overrides |
 | `AML_WORKSPACE`, `AML_COMPUTE` | Azure ML workspace and GPU cluster (C-series) |
-| `OPENAI_API_KEY` | only for A2 (OpenAI Decisions API) |
+| `OPENAI_API_KEY` | only for A2 (OpenAI Decisions API on the OpenAI platform; A2az on Azure needs no key) |
 | `HF_TOKEN` | optional, for Hugging Face downloads |
 
 The preflight script checks the token, prepares the dataset, sends one real request through

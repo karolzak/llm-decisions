@@ -21,8 +21,19 @@ training was done, and we could not reproduce that part.
   Microsoft-Decision-1 (on Azure AI Foundry), TypeSafe's Jev and the OpenAI Decisions API.
 - **What is public:** Microsoft says only that Decision-1 is Qwen3.5-9B "post-trained for fast,
   single-pass decision scoring".
-- **What we tested:** only Decision-1. Jev and the OpenAI Decisions API were not tested because
-  we had no API keys.
+- **What we tested first:** Decision-1 (the R-series below). Jev was not tested (no API key).
+  Later studies added Decision-1.1 and the OpenAI Decisions API on Azure (A2az):
+  - **Decision-1.1 (December 2026 follow-up):** Microsoft's successor uses the same API but a
+    different base model, Gemma 4 26B-A4B (billed tokens match its tokenizer exactly). On the
+    same test sets, ACE accuracy rises from 0.741 to 0.866 and BANKING77 falls from 0.870 to
+    0.839. Details: [Decision-1.1 vs Decision-1](results/2026-12-01-decision-1.1/README.md).
+  - **Azure OpenAI Decisions API (A2az, GPT-6 Luna):**
+    [results/2026-12-01-azure-openai-decisions](results/2026-12-01-azure-openai-decisions/README.md).
+  - **All three compared like-for-like:** Decision-1.1 and A2az tie on ACE, Decision-1 is best
+    on BANKING77, and no pair differs significantly on the unseen sets. Decision-1.1 is the
+    fastest, and both Decision models cost less than A2az at list price:
+    [results/2026-12-02-decision-models-comparison](results/2026-12-02-decision-models-comparison/README.md).
+  - Everything below this list is about Decision-1 unless it says otherwise.
 - **How we tested it:**
   1. **About 2,000 deliberately altered requests to the API.** We reordered, renamed and
      duplicated options, changed the question, sent empty inputs, used 2–256 options and put
@@ -91,7 +102,9 @@ Each step is rated below by how sure we are.
 - **Tokenizer:** it uses Qwen3.5's tokenizer, with only about 21 tokens of hidden prompt. So it
   was trained on a compact format, not steered by long instructions.
 - **Long option descriptions are read in full.** We tested up to about 1,650 tokens per option,
-  and facts at the very end were still used.
+  and facts at the very end were still used. (Decision-1.1 misses a fact that ends a description
+  over ~1,000 tokens long:
+  [root cause](results/2026-12-02-decision-models-comparison/long-options-root-cause.md).)
 - **Several questions in one request share the state.**
   - The state is billed once; each extra question adds only its own tokens.
   - The same question asked twice in one request gets bit-identical answers.
@@ -185,6 +198,9 @@ a likely finding rather than a firm one.
 - Whether BANKING77's own training data was in its training. The gains on unseen sets show this
   can't be the whole explanation.
 - Whether Jev and the OpenAI Decisions API work the same way.
+  - The OpenAI Decisions API on Azure does not: its probabilities sit on a 0.01 grid rather
+    than a softmax, it depends on option order, varies between identical calls and sometimes
+    refuses ([results/2026-12-01-azure-openai-decisions](results/2026-12-01-azure-openai-decisions/README.md)).
   - Jev's documentation says it reads the state once, answers all questions in parallel,
     allows up to 255 options, leans slightly toward the first option and is trained with
     reinforcement learning for calibrated decisions.

@@ -1,0 +1,8 @@
+name: decision-1.1
+provider: azure_foundry
+deployment: Decision-1.1  # Microsoft-Decision-1.1 v1 (GlobalStandard, 2250 RPM); same Foundry resource as Decision-1
+pricing:
+  # One token meter, like Decision-1 ("Decision 1.1 Gl 1M Tokens"); DataZone is 0.046 (US) / 0.05 (EU, APAC).
+  input: 0.042
+  output: 0.042
+  source: prices.azure.com retail API, 2026-12-01 (Decision 1.1 Gl, 1M Tokens)
