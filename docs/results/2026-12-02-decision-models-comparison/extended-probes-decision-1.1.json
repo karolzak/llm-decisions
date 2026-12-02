@@ -1,0 +1,340 @@
+{
+ "target": "decision-1.1",
+ "generated": "2026-12-02 15:18",
+ "requests": 129,
+ "models_seen": [
+  "microsoft-decision-1.1"
+ ],
+ "limits": [
+  {
+   "case": "choices_1",
+   "result": "HTTP 422: HTTP 422: {\"detail\":[{\"type\":\"too_short\",\"loc\":[\"body\",\"questions\",\"department\",\"choice\",\"criteria\"],\"msg\":\"Dictionary should have at least "
+  },
+  {
+   "case": "choices_2",
+   "result": "HTTP 200, 1 answers"
+  },
+  {
+   "case": "choices_255",
+   "result": "HTTP 200, 1 answers"
+  },
+  {
+   "case": "choices_256",
+   "result": "HTTP 422: HTTP 422: {\"detail\":[{\"type\":\"too_long\",\"loc\":[\"body\",\"questions\",\"department\",\"choice\",\"criteria\"],\"msg\":\"Dictionary should have at most 25"
+  },
+  {
+   "case": "choices_empty_value",
+   "result": "HTTP 422: HTTP 422: {\"detail\":[{\"type\":\"string_too_short\",\"loc\":[\"body\",\"questions\",\"department\",\"choice\",\"criteria\",\"\",\"[key]\"],\"msg\":\"String should "
+  },
+  {
+   "case": "levels_1",
+   "result": "HTTP 422: HTTP 422: {\"detail\":[{\"type\":\"too_short\",\"loc\":[\"body\",\"questions\",\"severity\",\"score\",\"criteria\"],\"msg\":\"List should have at least 2 items a"
+  },
+  {
+   "case": "levels_2",
+   "result": "HTTP 200, 1 answers"
+  },
+  {
+   "case": "levels_10",
+   "result": "HTTP 200, 1 answers"
+  },
+  {
+   "case": "levels_11",
+   "result": "HTTP 422: HTTP 422: {\"detail\":[{\"type\":\"too_long\",\"loc\":[\"body\",\"questions\",\"severity\",\"score\",\"criteria\"],\"msg\":\"List should have at most 10 items af"
+  },
+  {
+   "case": "questions_0",
+   "result": "HTTP 422: HTTP 422: {\"detail\":[{\"type\":\"too_short\",\"loc\":[\"body\",\"questions\"],\"msg\":\"Dictionary should have at least 1 item after validation, not 0\"}]"
+  },
+  {
+   "case": "questions_255",
+   "result": "HTTP 200, 255 answers"
+  },
+  {
+   "case": "questions_256",
+   "result": "HTTP 422: HTTP 422: {\"detail\":[{\"type\":\"too_long\",\"loc\":[\"body\",\"questions\"],\"msg\":\"Dictionary should have at most 255 items after validation, not 256"
+  },
+  {
+   "case": "state_empty",
+   "result": "HTTP 200, 1 answers"
+  },
+  {
+   "case": "instructions_empty",
+   "result": "HTTP 422: HTTP 422: {\"detail\":[{\"type\":\"string_too_short\",\"loc\":[\"body\",\"questions\",\"department\",\"choice\",\"instructions\",\"constrained-str\"],\"msg\":\"Str"
+  }
+ ],
+ "latency": {
+  "rows": [
+   {
+    "series": "choices",
+    "x": 2,
+    "n": 5,
+    "ok": 5,
+    "median_ms": 126,
+    "min_ms": 108,
+    "max_ms": 146,
+    "input_tokens": 61,
+    "refusals": 0
+   },
+   {
+    "series": "choices",
+    "x": 4,
+    "n": 5,
+    "ok": 5,
+    "median_ms": 122,
+    "min_ms": 110,
+    "max_ms": 161,
+    "input_tokens": 85,
+    "refusals": 0
+   },
+   {
+    "series": "choices",
+    "x": 16,
+    "n": 5,
+    "ok": 5,
+    "median_ms": 124,
+    "min_ms": 119,
+    "max_ms": 153,
+    "input_tokens": 229,
+    "refusals": 0
+   },
+   {
+    "series": "choices",
+    "x": 77,
+    "n": 5,
+    "ok": 5,
+    "median_ms": 136,
+    "min_ms": 129,
+    "max_ms": 154,
+    "input_tokens": 961,
+    "refusals": 0
+   },
+   {
+    "series": "choices",
+    "x": 255,
+    "n": 5,
+    "ok": 5,
+    "median_ms": 222,
+    "min_ms": 177,
+    "max_ms": 308,
+    "input_tokens": 3097,
+    "refusals": 0
+   },
+   {
+    "series": "questions",
+    "x": 1,
+    "n": 5,
+    "ok": 5,
+    "median_ms": 126,
+    "min_ms": 114,
+    "max_ms": 155,
+    "input_tokens": 37,
+    "refusals": 0
+   },
+   {
+    "series": "questions",
+    "x": 10,
+    "n": 5,
+    "ok": 5,
+    "median_ms": 122,
+    "min_ms": 118,
+    "max_ms": 130,
+    "input_tokens": 208,
+    "refusals": 0
+   },
+   {
+    "series": "questions",
+    "x": 50,
+    "n": 5,
+    "ok": 5,
+    "median_ms": 178,
+    "min_ms": 162,
+    "max_ms": 213,
+    "input_tokens": 1048,
+    "refusals": 0
+   },
+   {
+    "series": "questions",
+    "x": 100,
+    "n": 5,
+    "ok": 5,
+    "median_ms": 211,
+    "min_ms": 204,
+    "max_ms": 224,
+    "input_tokens": 2098,
+    "refusals": 0
+   },
+   {
+    "series": "questions",
+    "x": 200,
+    "n": 5,
+    "ok": 5,
+    "median_ms": 292,
+    "min_ms": 282,
+    "max_ms": 311,
+    "input_tokens": 4398,
+    "refusals": 0
+   },
+   {
+    "series": "questions",
+    "x": 255,
+    "n": 5,
+    "ok": 5,
+    "median_ms": 380,
+    "min_ms": 352,
+    "max_ms": 417,
+    "input_tokens": 5663,
+    "refusals": 0
+   },
+   {
+    "series": "input_paras",
+    "x": 1,
+    "n": 5,
+    "ok": 5,
+    "median_ms": 110,
+    "min_ms": 104,
+    "max_ms": 130,
+    "input_tokens": 101,
+    "refusals": 0
+   },
+   {
+    "series": "input_paras",
+    "x": 20,
+    "n": 5,
+    "ok": 5,
+    "median_ms": 141,
+    "min_ms": 128,
+    "max_ms": 165,
+    "input_tokens": 1603,
+    "refusals": 0
+   },
+   {
+    "series": "input_paras",
+    "x": 200,
+    "n": 5,
+    "ok": 5,
+    "median_ms": 288,
+    "min_ms": 271,
+    "max_ms": 367,
+    "input_tokens": 16203,
+    "refusals": 0
+   }
+  ],
+  "choices_ms_slope": 0.3794466403162055,
+  "choices_tokens_slope": 12.0,
+  "questions_ms_slope": 1.0,
+  "questions_tokens_slope": 22.1496062992126,
+  "input_paras_ms_slope": 0.8944723618090452,
+  "input_paras_tokens_slope": 80.91457286432161
+ },
+ "refusals_by_options": {
+  "2": {
+   "ok": 5,
+   "refusals": 0
+  },
+  "4": {
+   "ok": 5,
+   "refusals": 0
+  },
+  "16": {
+   "ok": 5,
+   "refusals": 0
+  },
+  "77": {
+   "ok": 5,
+   "refusals": 0
+  },
+  "255": {
+   "ok": 5,
+   "refusals": 0
+  }
+ },
+ "multiq": {
+  "variants": {
+   "choice": {
+    "n": 3,
+    "input_tokens": 1639,
+    "median_ms": 124.1
+   },
+   "choice+choice": {
+    "n": 3,
+    "input_tokens": 1693,
+    "median_ms": 133.3
+   },
+   "choice+noul": {
+    "n": 3,
+    "input_tokens": 1654,
+    "median_ms": 124.0
+   }
+  },
+  "choice+choice": {
+   "extra_input_tokens": 54,
+   "extra_tokens_share_of_1q_bill": 0.03294691885295912,
+   "latency_ratio_vs_1q": 1.0741337630942789
+  },
+  "choice+noul": {
+   "extra_input_tokens": 15,
+   "extra_tokens_share_of_1q_bill": 0.009151921903599756,
+   "latency_ratio_vs_1q": 1.0114192495921697
+  }
+ },
+ "scores": {
+  "statuses": [
+   "200"
+  ],
+  "n_answers": 36,
+  "mean_abs_err_by_levels": {
+   "2": {
+    "n": 6,
+    "pmax_formula": 0.0,
+    "mad_mode_vs_uniform": 0.0,
+    "one_minus_norm_entropy": 0.1481,
+    "one_minus_sd_over_max": 0.2621,
+    "max_prob": 0.1176
+   },
+   "3": {
+    "n": 6,
+    "pmax_formula": 0.0,
+    "mad_mode_vs_uniform": 0.0024,
+    "one_minus_norm_entropy": 0.1319,
+    "one_minus_sd_over_max": 0.1148,
+    "max_prob": 0.0592
+   },
+   "4": {
+    "n": 6,
+    "pmax_formula": 0.0,
+    "mad_mode_vs_uniform": 0.0649,
+    "one_minus_norm_entropy": 0.0908,
+    "one_minus_sd_over_max": 0.104,
+    "max_prob": 0.0713
+   },
+   "5": {
+    "n": 6,
+    "pmax_formula": 0.0,
+    "mad_mode_vs_uniform": 0.1071,
+    "one_minus_norm_entropy": 0.0794,
+    "one_minus_sd_over_max": 0.1321,
+    "max_prob": 0.0716
+   },
+   "7": {
+    "n": 6,
+    "pmax_formula": 0.0,
+    "mad_mode_vs_uniform": 0.1864,
+    "one_minus_norm_entropy": 0.0616,
+    "one_minus_sd_over_max": 0.2,
+    "max_prob": 0.0608
+   },
+   "10": {
+    "n": 6,
+    "pmax_formula": 0.0,
+    "mad_mode_vs_uniform": 0.2607,
+    "one_minus_norm_entropy": 0.04,
+    "one_minus_sd_over_max": 0.3075,
+    "max_prob": 0.0493
+   }
+  },
+  "best_formula": "pmax_formula",
+  "score_is_expected_level_max_abs_err": 0.0
+ },
+ "spend_usd": 0.008762166000000002
+}

@@ -95,7 +95,10 @@ REFERENCES = [
     Model("A1", "GPT-6 Luna, generate", "a1_gpt6_luna", "gpt-6-luna", color="#1a7f37"),
     Model("A1v", "GPT-6 Luna, verbalized", "a1v_gpt6_luna_verbalized", "gpt-6-luna",
           color="#9a6700"),
-    Model("S1", "Embeddings + logistic regression", "s1_emb_logreg", None, color="#6e7781"),
+    # State-embedding variant: the only S1 run with local predictions. The ACE-only per-field
+    # variant (s1_emb_logreg_fields, published 0.844) was not rerun.
+    Model("S1", "Embeddings (state) + logistic regression", "s1_emb_logreg", None,
+          color="#6e7781"),
 ]
 BY_SHORT = {m.short: m for m in MODELS + REFERENCES}
 BY_EXP = {m.exp: m for m in MODELS + REFERENCES}
@@ -332,19 +335,23 @@ def load_json(*paths: Path) -> dict[str, Any] | None:
 
 def hidden_template(summary: dict[str, Any] | None, override: dict[str, Any] | None
                     ) -> dict[str, Any] | None:
-    """Billed tokens beyond the state and the probe's own question: constant billed-minus-state
-    offset under the best-fitting tokenizer, minus OWN_QUESTION_TOKENS."""
+    """Billed tokens beyond the state and the probe's own question: the modal billed-minus-state
+    offset under the best-fitting tokenizer, minus OWN_QUESTION_TOKENS (18 under the Qwen,
+    Gemma and o200k tokenizers alike). The Azure study's hidden-template.json applies the same
+    method with tiktoken, which the edb probe runner does not load."""
     if override:
+        best = override["best_tokenizer"]
         return {"tokens": override["hidden_template_tokens"],
-                "billed_beyond_state": override["non_state_tokens"],
-                "tokenizer": override["best_tokenizer"]}
+                "billed_beyond_state": override["non_state_tokens"], "tokenizer": best,
+                "exact_fit": override["tokenizers"][best]["exact_fit_fraction"]}
     tok = cdm._get(summary, "probes.tokens.result") or {}
     best = tok.get("best_tokenizer")
     fit = (tok.get("tokenizer_fits") or {}).get(best) or {}
     if fit.get("hidden_prompt_tokens") is None:
         return None
     return {"tokens": fit["hidden_prompt_tokens"] - OWN_QUESTION_TOKENS,
-            "billed_beyond_state": fit["hidden_prompt_tokens"], "tokenizer": best}
+            "billed_beyond_state": fit["hidden_prompt_tokens"], "tokenizer": best,
+            "exact_fit": fit.get("exact_fit_fraction")}
 
 
 def multiq_billing(records: list[dict[str, Any]]) -> dict[str, Any] | None:
@@ -405,8 +412,7 @@ def a2az_extended(mech: dict[str, Any] | None, az_dir: Path) -> dict[str, Any] |
             "scores": {"best_formula": min(pooled, key=lambda k: np.mean(pooled[k]))
                        if pooled else None,
                        "n_answers": (mech.get("scores") or {}).get("n_answers"),
-                       "statuses": ["200"]},
-            "tokens_per_extra_question": (mech.get("tokens") or {}).get("predicates_slope")}
+                       "statuses": ["200"]}}
 
 
 def common_slope(series: str, key: str, ext_by: dict[str, dict[str, Any]]) -> dict[str, Any]:
@@ -455,9 +461,12 @@ def extended_rows(ext_by: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
                 {k: round(v, 2) if v is not None else None for k, v in sl.items() if k != "_x"})
     # Latency as a ratio to each model's own smallest request: the probe runs were separate
     # sessions, so absolute milliseconds are not comparable (the latency A/B is).
-    for series, lo, hi in (("choices", 2, 255), ("questions", 1, 200), ("input_paras", 1, 200)):
-        row(f"latency ratio, {series} {hi} vs {lo} (median, own probe session)",
-            {k: latency_ratio(e, series, lo, hi) for k, e in ext_by.items()})
+    for series in ("choices", "questions", "input_paras"):
+        xs = common_slope(series, "median_ms", ext_by).get("_x") or []
+        if len(xs) >= 2:
+            lo, hi = xs[0], xs[-1]
+            row(f"latency ratio, {series} {hi} vs {lo} (median, own probe session)",
+                {k: latency_ratio(e, series, lo, hi) for k, e in ext_by.items()})
     row("score questions: HTTP statuses", {k: ", ".join((e.get("scores") or {}).get(
         "statuses", [])) or None for k, e in ext_by.items()})
     row("score confidence: best-fitting formula", {k: (e.get("scores") or {}).get("best_formula")
@@ -468,6 +477,14 @@ def extended_rows(ext_by: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
 LIMIT_ALIASES = {"choices_empty_string": "choices_empty_value", "input_empty": "state_empty"}
 # Absolute milliseconds from probe runs in different sessions; only the latency A/B compares.
 CROSS_SESSION_LATENCY = {"forensics: probe latency p50 ms", "cardinality: latency ms per option"}
+# Long-options probe (16 BANKING77 items, 4 options, ~1.6K tokens of filler per description):
+# the intent name is at the start or after the filler at the end of each description.
+EXTRA_PROBE_KEYS = [
+    ("long options: accuracy, intent at start of ~1.6K-token descriptions (n = 16)",
+     "probes.long_options.result.per_variant.start_150.accuracy"),
+    ("long options: accuracy, intent at end of ~1.6K-token descriptions (n = 16)",
+     "probes.long_options.result.per_variant.end_150.accuracy"),
+]
 
 
 def limits_rows(ext_by: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
@@ -485,10 +502,12 @@ def compare_mechanics() -> dict[str, Any]:
                                        if m.hidden_template_file else None) for m in MODELS}
     probes = [{"probe": label, **{k: cdm._get(s, path) if s else None
                                   for k, s in summaries.items()}}
-              for label, path in cdm.PROBE_KEYS if label not in CROSS_SESSION_LATENCY]
+              for label, path in cdm.PROBE_KEYS + EXTRA_PROBE_KEYS
+              if label not in CROSS_SESSION_LATENCY]
     probes.insert(8, {"probe": "tokens: hidden template tokens (billed beyond state and own "
                                "question; best-fitting tokenizer)",
-                      **{k: f"{h['tokens']} ({h['tokenizer']})" if h else None
+                      **{k: f"{h['tokens']} ({h['tokenizer']}, {h['exact_fit']:.0%} of states "
+                            f"fit exactly)" if h else None
                          for k, h in hidden.items()}})
     art = get_settings().artifacts_dir
     multiq = {m.short: multiq_billing(r19.read_jsonl(
@@ -520,6 +539,26 @@ def latency_ab_rows(ab: dict[str, Any] | None) -> list[dict[str, Any]]:
                          "median ratio vs A2az": r.get("median_ratio"),
                          "ratio 95% CI": f"[{r['ci_low']:.2f}, {r['ci_high']:.2f}]"
                          if r.get("ci_low") is not None else None})
+    return rows
+
+
+def latency_pair_rows(ab: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """Paired per-item latency ratios (b / a) for the three model pairs, from the same A/B.
+    The A/B stores each pair in one direction; the inverse ratio inverts the median and CI."""
+    rows = []
+    for ds, d in (ab or {}).get("datasets", {}).items():
+        pw = d.get("pairwise", {})
+        for a, b in PAIRS:
+            ea, eb = BY_SHORT[a].exp, BY_SHORT[b].exp
+            if (r := pw.get(f"{eb}_over_{ea}")):
+                med, lo, hi = r["median_ratio"], r["ci_low"], r["ci_high"]
+            elif (r := pw.get(f"{ea}_over_{eb}")):
+                med, lo, hi = 1 / r["median_ratio"], 1 / r["ci_high"], 1 / r["ci_low"]
+            else:
+                continue
+            rows.append({"dataset": ds, "pair (b / a)": f"{b} / {a}", "n pairs": r["n_pairs"],
+                         "median ratio b / a": round(med, 3), "95% CI": f"[{lo:.2f}, {hi:.2f}]",
+                         "b faster by (×)": round(1 / med, 2)})
     return rows
 
 
@@ -701,10 +740,10 @@ def plot_accuracy(blocks: list[dict[str, Any]], path: Path) -> None:
             ax.scatter(x + 0.45, acc, marker=marker, color=r.color, s=50, zorder=3,
                        label=f"{r.short} (reference)")
     ax.set_xticks(x, [b["label"] for b in blocks], rotation=15, ha="right", fontsize=8)
-    ax.set_ylim(0, 1.05)
+    ax.set_ylim(0, 1.15)
     ax.set_ylabel("test accuracy (95% bootstrap CI)")
     ax.set_title("Accuracy on identical test items")
-    ax.legend(fontsize=7, loc="lower left", ncol=2)
+    ax.legend(fontsize=7, loc="upper center", ncol=6, frameon=False)
     _save(fig, path)
 
 
@@ -796,9 +835,13 @@ def plot_tradeoffs(blocks: list[dict[str, Any]], ab: dict[str, Any] | None, path
 
 
 # ---------------------------------------------------------------------- report
+JSON_DROP = {"risk_coverage"}  # full curves are plotted; AURC and acc@coverage stay in JSON
+
+
 def _strip(o: Any) -> Any:
     if isinstance(o, dict):
-        return {k: _strip(v) for k, v in o.items() if not str(k).startswith("_")}
+        return {k: _strip(v) for k, v in o.items()
+                if not str(k).startswith("_") and k not in JSON_DROP}
     if isinstance(o, list):
         return [_strip(v) for v in o]
     return o
@@ -864,7 +907,8 @@ def write_report(blocks: list[dict[str, Any]], family: list[dict[str, Any]],
           "## Cost and tokens", "", _table(cost_rows(blocks)), "",
           "List price: mean billed tokens per request × the uncached input and output prices "
           "below. Logged: the cost the run recorded per request (A1/A1v include reasoning "
-          "tokens; A2az includes its prompt-cache pricing).", "",
+          "tokens; A2az includes prompt caching: the short ACE run wrote ≥ 1,024-token inputs "
+          "to the cache at 1.25× and the verbose run read them at 10%).", "",
           _table(pricing_rows()), "",
           "**The A2az price is an assumption, unverified on Azure billing**: Azure lists no "
           "separate Decisions meter, so the gpt-6-luna input meter is assumed and output tokens "
@@ -876,9 +920,13 @@ def write_report(blocks: list[dict[str, Any]], family: list[dict[str, Any]],
           "method for every model.", ""]
     if ab:
         md += ["## Latency (same-session A/B only)", "", _table(latency_ab_rows(ab)), "",
-               f"Source: {AZ_DOCS.relative_to(ROOT).as_posix()}/latency-ab.json. "
-               + str(ab.get("note", "")) + " Every example is sent to every model back to back "
-               "(one request in flight). Do not compare with the October latency numbers.", ""]
+               "### Paired latency ratios", "", _table(latency_pair_rows(ab)), "",
+               "Median of per-item ratios with a bootstrap 95% CI (from the A/B summary); "
+               "below 1: b is faster.", "",
+               f"Source: {AZ_DOCS.relative_to(ROOT).as_posix()}/latency-ab.json: "
+               + str(ab.get("note", "")).rstrip(". ") + ". Every example is sent to every "
+               "model back to back (one request in flight). Do not compare with the October "
+               "latency numbers.", ""]
     else:
         md += ["## Latency", "", "_same-session latency A/B not available yet_", ""]
     md += ["## Mechanics: standard probes", "", _table(mech["probes"]), "",
@@ -897,11 +945,13 @@ def write_report(blocks: list[dict[str, Any]], family: list[dict[str, Any]],
                "yes/no questions, fresh ~45-token paragraphs). A2az: the Azure study's "
                "mechanics.json (same request shapes; its questions are predicates, its refusal "
                "counts pool the tokens, limits and latency probes). Slopes are endpoint slopes "
-               "over the x values every model measured.", "",
+               "over the x values every model measured. D1 and D1.1 bill the option and question "
+               "series identically (same token counts at every x, different model ids).", "",
                "### Limits", "", _table(mech["limits_rows"]), ""]
-        if "D1" not in mech["extended"]:
-            md += ["Decision-1 limits (docs/results/2026-10-20-decision1-probes): 2–255 "
-                   "options, 2–10 score levels, at most 255 questions (HTTP 422 at 256).", ""]
+        if not (mech["extended"].get("D1") or {}).get("limits"):
+            md += ["Decision-1 limits (docs/results/2026-10-20-decision1-probes, finding 5; not "
+                   "re-probed): 2–255 options and 2–10 score levels (HTTP 400 outside), at most "
+                   "255 questions (HTTP 422 at 256).", ""]
     md += ["## Spend of the runs added by this comparison", "", _table(
         [{"run": k, "requests": v["requests"], "USD": v["usd"]}
          for k, v in spend.items() if k != "total_usd"]

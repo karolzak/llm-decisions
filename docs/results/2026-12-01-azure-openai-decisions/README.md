@@ -26,6 +26,9 @@ it (experiment **A2az**).
   October runs went over a different network path, so their latencies are not comparable with
   ours. All latency comparisons below therefore use a same-session A/B on identical requests
   (finding 11).
+- **Three-way comparison.** Decision-1, Decision-1.1 and this API on the same items, with one
+  scoring method, the unseen sets and paired tests:
+  [../2026-12-02-decision-models-comparison/](../2026-12-02-decision-models-comparison/README.md).
 
 ## TL;DR
 
@@ -285,8 +288,11 @@ calibration (for temperature fitting) and sealed test splits:
   because descriptions were the big lever for Decision-1.
 - **BANKING77 (77 options),** short catalog only: 5,080 requests. It has no verbose catalog.
 
-The R-series unseen benchmarks were skipped. They measure trained-replica transfer rather than
-a product's quality, and the two benchmarks above already separate the models clearly.
+The R-series unseen benchmarks were skipped here. They measure trained-replica transfer rather
+than a product's quality, and the two benchmarks above already separate the models clearly. The
+[three-way comparison](../2026-12-02-decision-models-comparison/README.md) later ran them on the
+same 649 items (MInDS-14 0.957, ATIS 0.903, ContractNLI 0.761, with 3 refusals). Those scores are
+1.4–2.6 points below both Decision models, but no difference is significant after Holm correction.
 
 **Test sets** (product leaderboards, `--no-intersect`):
 
@@ -529,9 +535,9 @@ uv run python scripts/azure_decisions_latency_ab.py --summarize-only            
 ```
 
 The latency A/B and the Decision-1.1 comparison need the `b1_decision11` experiment, the
-`decision-1.1` model config and the Decision-1.1 predictions. These live on branch
-`karolzak/decision-1-1-benchmarks`. Raw per-call A/B data is written to `artifacts/latency/`
-(git-ignored).
+`decision-1.1` model config and the Decision-1.1 predictions. The configs are committed in this
+branch (from the Decision-1.1 study); the predictions come from running that study.
+Raw per-call A/B data is written to `artifacts/latency/` (git-ignored).
 
 The probe target and experiment use the endpoint `<Azure OpenAI base URL>decisions`. The
 base URL comes from the Foundry resource in `.env` (`Settings.azure_openai_decisions_url`). See

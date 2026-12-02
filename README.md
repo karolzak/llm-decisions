@@ -127,7 +127,10 @@ New datasets need only a YAML config: see [docs/setup.md](docs/setup.md#adding-a
   rounded to 0.01, depend on option order, vary between identical calls and are sometimes
   refused ([details](docs/results/2026-12-01-azure-openai-decisions/README.md)).
 - **Three-way, like-for-like** (same items, one scoring method, one same-session latency
-  A/B): [Decision-1 vs Decision-1.1 vs Azure OpenAI Decisions](docs/results/2026-12-02-decision-models-comparison/README.md).
+  A/B): Decision-1.1 and A2az tie on ACE, Decision-1 leads on BANKING77, and no pair differs
+  significantly on the three unseen sets. Decision-1.1 is the fastest, and at list price it is
+  1.4–3.8× cheaper than A2az
+  ([Decision-1 vs Decision-1.1 vs Azure OpenAI Decisions](docs/results/2026-12-02-decision-models-comparison/README.md)).
 - **Within gpt-oss-20b**, a one-pass readout nearly matches generation on intent routing (at
   1/8 of the latency), but collapses on compliance, which needs reasoning.
 - **The decision is already in the mid-layer activations:** a linear head trained on them

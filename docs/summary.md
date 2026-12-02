@@ -29,7 +29,9 @@ training was done, and we could not reproduce that part.
     0.839. Details: [Decision-1.1 vs Decision-1](results/2026-12-01-decision-1.1/README.md).
   - **Azure OpenAI Decisions API (A2az, GPT-6 Luna):**
     [results/2026-12-01-azure-openai-decisions](results/2026-12-01-azure-openai-decisions/README.md).
-  - **All three compared like-for-like:**
+  - **All three compared like-for-like:** Decision-1.1 and A2az tie on ACE, Decision-1 is best
+    on BANKING77, and no pair differs significantly on the unseen sets. Decision-1.1 is the
+    fastest, and both Decision models cost less than A2az at list price:
     [results/2026-12-02-decision-models-comparison](results/2026-12-02-decision-models-comparison/README.md).
   - Everything below this list is about Decision-1 unless it says otherwise.
 - **How we tested it:**

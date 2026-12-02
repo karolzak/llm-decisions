@@ -12,6 +12,10 @@ All runs finished on 2026-12-01 with **0 errors**, for a total Decision-1.1 spen
 data in [`comparison.csv`](comparison.csv) and [`metrics.json`](metrics.json). These were generated
 by `scripts/compare_decision_models.py compare`.
 
+The [three-way comparison](../2026-12-02-decision-models-comparison/README.md) adds Azure OpenAI
+Decisions ([its study](../2026-12-01-azure-openai-decisions/README.md)) on the same items, with
+one scoring method and one same-session latency A/B.
+
 ## Headline
 
 | Benchmark (test) | n | Accuracy D1 → D1.1 | Δacc [95% CI] | macro-F1 | NLL | ECE (raw) | ECE after T (test CV) | AURC |
@@ -33,7 +37,8 @@ Paired bootstrap CIs (2,000 resamples) and exact McNemar tests:
 
 | Operations | Decision-1 | Decision-1.1 |
 |---|---|---|
-| Latency A/B, concurrency 1, same session, p50 / p95 | 328 / 756 ms | **123 / 173 ms** (2.7× / 4.4× faster) |
+| Latency A/B 2026-12-01 (this study: 2 models, ACE short dev, concurrency 1), p50 / p95 | 328 / 756 ms | 123 / 173 ms |
+| Latency A/B 2026-12-02 ([three-way](../2026-12-02-decision-models-comparison/README.md): 5 models interleaved per item, concurrency 1), p50 / p95, ACE · BANKING77 | 347 / 465 · 342 / 832 ms | **278 / 318 · 289 / 370 ms** (paired median ratio 0.78 · 0.70) |
 | Deployment rate limit (this subscription) | 10 RPM, 10k TPM (client throttle 9 RPM) | **2,250 RPM, 2.25M TPM** (client throttle 600 RPM per job) |
 | Price | $0.042 / 1M tokens | $0.042 / 1M tokens |
 | Input tokens per request: ACE / BANKING77 | 809–859 / 817 | 803–853 / **1,106** |
@@ -81,11 +86,18 @@ Paired bootstrap CIs (2,000 resamples) and exact McNemar tests:
        makes test ECE *worse* (verbose 0.025 → 0.073, short 0.026 → 0.065), so the table
        reports T fitted by 5-fold cross-validation on test instead.
    - The "Calibration split vs test accuracy" table in `comparison.md` has the details.
-6. **It is faster and has far more headroom.** Request latency is 2.7× lower at p50 and 4.4×
-   lower at p95 in a same-session A/B. Each job was capped at 600 RPM on the client and four
-   jobs ran in parallel. Decision-1's deployment allows 10 RPM, and its runs use a 9 RPM client
-   throttle. All 8,720 benchmark requests finished in about 12 minutes, where Decision-1 would
-   need about 16 hours at its 9 RPM throttle.
+6. **It is faster and has far more headroom.**
+   - Decision-1.1 was faster in both same-session A/Bs, but by how much varies between sessions:
+     - 2026-12-01 (this study): 2.7× lower p50 and 4.4× lower p95.
+     - 2026-12-02 (the [three-way comparison](../2026-12-02-decision-models-comparison/README.md),
+       interleaved per item): 1.3–1.4× faster (paired median ratio 0.78 on ACE, 0.70 on
+       BANKING77).
+   - The ranking held in every session: Decision-1.1 < Decision-1 < Azure OpenAI Decisions.
+     Treat the 2026-12-02 A/B as the current figure.
+   - Headroom: each job was capped at 600 RPM on the client and four jobs ran in parallel.
+     Decision-1's deployment allows 10 RPM, and its runs use a 9 RPM client throttle. All 8,720
+     benchmark requests finished in about 12 minutes, where Decision-1 would need about 16 hours
+     at its 9 RPM throttle.
 7. **Cost per request rises with many options.**
    - The price per token is unchanged, but Decision-1.1 bills **13.8 tokens per option**
      against 10.0 for Decision-1, because the Gemma tokenizer splits label names differently.
@@ -106,9 +118,13 @@ Paired bootstrap CIs (2,000 resamples) and exact McNemar tests:
    | Duplicate label names (share kept by original, BANKING77) | 0.911 | 0.786 |
    | Confidence formula / choice = argmax | Jev formula / 99.8% | Jev formula / 100% |
    | Output tokens per answer | 1 (2 for multi-question) | 1 (2 for multi-question) |
+   | Long option descriptions (~1.6K tokens each, n = 16): accuracy with the intent at the start / end | 0.94 / 0.94 | 0.94 / **0.375** |
 
    Ask questions separately rather than combined, because combining them shifts probabilities
-   by up to 0.15.
+   by up to 0.15. Keep the deciding text near the start of long option descriptions:
+   Decision-1.1 bills the whole description but falls to near the 4-option chance rate (0.25)
+   when the deciding text comes after ~1.6K tokens of filler. Decision-1 and Azure OpenAI
+   Decisions (0.875) keep reading it. At ~450 tokens per description it was still 0.94.
 
    The hidden-template row uses the same method for both models. The `tokens` probe varies
    only the state. For each state it subtracts the best tokenizer's count of the state from the
