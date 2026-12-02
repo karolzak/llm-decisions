@@ -3,8 +3,9 @@
 Usage:
     uv run python scripts/azure_decisions_charts.py
 
-Reads the leaderboards copied into the results folder plus the git-ignored probe and run
-artifacts (`artifacts/probes/{azure-openai-decisions,decision-1}`, `artifacts/runs`).
+Reads the leaderboards copied into the results folder, the same-session latency A/B summary
+(`latency-ab.json`, from scripts/azure_decisions_latency_ab.py) plus the git-ignored probe and
+run artifacts (`artifacts/probes/{azure-openai-decisions,decision-1}`, `artifacts/runs`).
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 from matplotlib.lines import Line2D  # noqa: E402
-from matplotlib.ticker import FuncFormatter  # noqa: E402
+from matplotlib.ticker import FuncFormatter, NullFormatter  # noqa: E402
 
 OUT = Path("docs/results/2026-12-01-azure-openai-decisions")
 ART = Path("artifacts")
@@ -30,11 +31,18 @@ TARGET_COLORS = {"azure-openai-decisions": "#1f77b4", "decision-1": "#d62728"}
 RUNS = {
     "a2az_azure_openai_decisions": ("Azure Decisions (A2az)", "#1f77b4"),
     "b1_decision1": ("Decision-1 (B1)", "#d62728"),
+    "b1_decision11": ("Decision-1.1 (sibling study)", "#9467bd"),
     "a1_gpt6_luna": ("GPT-6 Luna, generate (A1)", "#ff7f0e"),
     "a1v_gpt6_luna_verbalized": ("GPT-6 Luna, verbalized (A1v)", "#bcbd22"),
     "s1_emb_logreg": ("Embeddings + logreg (S1, supervised)", "#2ca02c"),
 }
 DATASETS = {"ace": "ACE (3 options)", "banking77": "BANKING77 (77 options)"}
+# Decision-1.1 test accuracy and logged $/1k requests, copied from
+# docs/results/2026-12-01-decision-1.1 (branch karolzak/decision-1-1-benchmarks; same test items).
+D11_REF = {
+    "ace": {"short": (0.866, 0.034), "verbose": (0.837, None)},
+    "banking77": {"short": (0.839, 0.046)},
+}
 
 
 def _plain_125(x: float, _pos: int) -> str:
@@ -59,32 +67,46 @@ def _records(target: str, probe: str) -> list[dict]:
 
 
 def accuracy_vs_cost_latency() -> None:
+    ab = json.loads((OUT / "latency-ab.json").read_text(encoding="utf-8"))["datasets"]
     fig, axes = plt.subplots(2, 2, figsize=(11, 8))
     for col, (ds, title) in enumerate(DATASETS.items()):
         df = pd.read_csv(OUT / ds / "leaderboard_product.csv")
+        points = []
         for r in df.itertuples():
             base, catalog = r.run.split("__")
             if base not in RUNS:
                 continue
-            name, color = RUNS[base]
             # List price without prompt-cache effects: the A2az short and verbose runs share
             # cached ACE contexts, so their logged costs depend on which ran first.
             cost = r.in_tok * AZ_INPUT_USD_PER_M / 1000 if base.startswith("a2az") else r.usd_per_1k
+            points.append((base, catalog, r.acc, cost))
+        points += [("b1_decision11", cat, acc, cost) for cat, (acc, cost) in D11_REF[ds].items()]
+        lat = ab[ds]["by_experiment"]
+        for base, catalog, acc, cost in points:
+            name, color = RUNS[base]
             marker = "o" if catalog == "short" else "s"
-            for row, x in ((0, cost), (1, r.p50_ms)):
+            # The same-session A/B covers short labels only; S1 was not part of it.
+            p50 = lat[base]["p50_ms"] if catalog == "short" and base in lat else None
+            for row, x in ((0, cost), (1, p50)):
+                if x is None:
+                    continue
                 ax = axes[row][col]
-                ax.scatter(x, r.acc, color=color, marker=marker, s=70, edgecolor="black", lw=0.5)
-                ax.annotate(catalog, (x, r.acc), xytext=(5, -3), textcoords="offset points",
+                ax.scatter(x, acc, color=color, marker=marker, s=70, edgecolor="black", lw=0.5)
+                ax.annotate(catalog, (x, acc), xytext=(5, -3), textcoords="offset points",
                             fontsize=7, color="dimgrey")
         axes[0][col].set_title(title)
         axes[0][col].set_xlabel("USD per 1,000 requests (log scale)")
-        axes[1][col].set_xlabel("median latency, ms (log scale)")
+        axes[1][col].set_xlabel("median latency, ms (log scale), same-session A/B, "
+                                f"n = {ab[ds]['n']}")
         for row in (0, 1):
             axes[row][col].set_xscale("log")
             axes[row][col].xaxis.set_major_formatter(PLAIN_125)
             axes[row][col].xaxis.set_minor_formatter(PLAIN_125)
             axes[row][col].set_ylabel("test accuracy")
             axes[row][col].grid(alpha=0.3, which="both")
+        ticks = [250, 500, 1000, 2000, 4000]
+        axes[1][col].set_xticks(ticks, [str(t) for t in ticks])
+        axes[1][col].xaxis.set_minor_formatter(NullFormatter())
     handles = [Line2D([], [], marker="o", ls="", color=c, markeredgecolor="black", label=n)
                for n, c in RUNS.values()]
     handles += [Line2D([], [], marker="o", ls="", color="white", markeredgecolor="black",
@@ -92,8 +114,9 @@ def accuracy_vs_cost_latency() -> None:
                 Line2D([], [], marker="s", ls="", color="white", markeredgecolor="black",
                        label="verbose labels (with descriptions)")]
     fig.legend(handles=handles, loc="lower center", ncol=4, fontsize=8, frameon=False)
-    fig.suptitle("Test accuracy vs. cost and latency (A2az cost = list price, no cache discount)")
-    fig.tight_layout(rect=(0, 0.07, 1, 0.97))
+    fig.suptitle("Test accuracy vs. cost and same-session latency\n(A2az cost = list price, "
+                 "no cache discount; latency A/B at concurrency 1, S1 not included)")
+    fig.tight_layout(rect=(0, 0.07, 1, 0.95))
     fig.savefig(OUT / "accuracy_vs_cost_latency.png", dpi=130)
     plt.close(fig)
 

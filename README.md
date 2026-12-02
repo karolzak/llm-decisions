@@ -100,7 +100,7 @@ New datasets need only a YAML config: see [docs/setup.md](docs/setup.md#adding-a
 |---|---|---|
 | GPT-6 Luna (best variant) | 0.707 | 0.829 |
 | Microsoft-Decision-1 (best catalog) | 0.741 | **0.870** |
-| GPT-6 Luna Decisions API on Azure (A2az, short) | **0.862** | 0.779 |
+| GPT-6 Luna Decisions API on Azure (A2az, short) | 0.862 | 0.779 |
 | Embeddings + logistic regression (supervised) | 0.844 | 0.944 |
 
 | Part 2 (gpt-oss-20b) | ACE | BANKING77 |
@@ -114,8 +114,9 @@ New datasets need only a YAML config: see [docs/setup.md](docs/setup.md#adding-a
 **Findings.**
 - **Decision-1** is the best zero-shot product on BANKING77, where its probabilities are
   calibrated out of the box (not on ACE, where it is overconfident).
-- **The Azure OpenAI Decisions API (A2az)** is the best zero-shot product on ACE (0.862, well
-  calibrated) but trails on BANKING77 (0.779). Its probabilities are rounded to 0.01, depend
+- **The Azure OpenAI Decisions API (A2az)** is on par with Decision-1.1 for the best zero-shot
+  ACE result (0.862 vs 0.866, McNemar p = 0.71; well calibrated) but trails on BANKING77
+  (0.779). Its probabilities are rounded to 0.01, depend
   on option order, vary between identical calls and are sometimes refused
   ([details](docs/results/2026-12-01-azure-openai-decisions/README.md)).
 - **Within gpt-oss-20b**, a one-pass readout nearly matches generation on intent routing (at

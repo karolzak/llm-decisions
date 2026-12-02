@@ -5,22 +5,27 @@ deployments. Our preflight on 2026-10-12 got HTTP 404, which is why experiment A
 This folder repeats the [Decision-1 investigation](../2026-10-20-decision1-probes/README.md) for
 it (experiment **A2az**).
 
-**What we ran.** About 10,800 requests, costing about **$0.96** at list price:
+**What we ran.** About 11,300 requests, costing about **$1.01** at list price:
 
 | Part | Requests | Spend | Details |
 |---|---|---|---|
 | Shared probe suite | 1,286 | $0.077 | The same perturbed requests sent to Decision-1. Tables: [probe-report.md](probe-report.md); raw summary: [summary-azure-openai-decisions.json](summary-azure-openai-decisions.json) |
 | Azure-specific mechanics probes | 791 | $0.25 | Limits, undocumented features, caching, token accounting, latency, cross-question replays and score questions. Output: [mechanics.json](mechanics.json); script: `scripts/azure_decisions_probes.py` |
 | ACE and BANKING77 benchmarks | 8,720 | $0.63 | Calibration and test splits. Reports: [ace/](ace/report-test.md), [banking77/](banking77/report-test.md) |
+| Same-session latency A/B | 510 | $0.045 | Azure Decisions, Decision-1, Decision-1.1, A1 and A1v on identical requests, 2026-12-02. Summary: [latency-ab.json](latency-ab.json); script: `scripts/azure_decisions_latency_ab.py` |
 
 - **Documentation research** (docs, API differences, pricing; all sourced):
   [docs-research.md](docs-research.md).
 - **Endpoint.** The resource is in Sweden Central, with deployment `gpt-6-luna` (GlobalStandard,
   500 capacity units) and Entra ID auth.
-- **Latency caveat.** As in the Decision-1 study, requests went from a laptop over a VPN, so every
-  latency below includes a few hundred ms of network overhead.
-- **Decision-1 baseline.** Decision-1 numbers come from the earlier runs in this repo, made
-  under the same conditions but on different days.
+- **Latency caveat.** Requests went from a laptop over a VPN, so every latency below includes a
+  few hundred ms of network overhead.
+- **Baselines.** Decision-1 and GPT-6 Luna (A1/A1v) accuracy and cost come from the October
+  runs in this repo; Decision-1.1 numbers come from the sibling study
+  ([../2026-12-01-decision-1.1/](../2026-12-01-decision-1.1/README.md)). That study found the
+  October runs went over a different network path, so their latencies are not comparable with
+  ours. All latency comparisons below therefore use a same-session A/B on identical requests
+  (finding 11).
 
 ## TL;DR
 
@@ -32,23 +37,33 @@ it (experiment **A2az**).
   | | Decision-1 | Azure Decisions |
   |---|---|---|
   | Returned probabilities | Raw softmax of bf16 logits | Rounded to 0.01 (62% exact zeros) |
-  | Hidden prompt | ≈ 40 tokens | ≈ 118 tokens |
+  | Billed tokens, minimal 2-option request | 40 | 118 |
+  | Hidden template (excluding our text) | ≈ 21 tokens | ≈ 99 tokens |
   | Questions in one request | Share one pass | Run separately |
   | Option order | Sorted (no effect) | Matters, with a primacy bias |
   | Noise between identical requests | Low | About 7× Decision-1's |
   | Refusals | Never | Sometimes |
-  | Latency tail | p95 ≈ 1.5 s | p95 3–4 s |
+  | Median latency, same-session A/B | ≈ 345 ms | ≈ 650–690 ms |
+  | p95 latency, same-session A/B | 465–830 ms | ≈ 7.5 s |
   | Prompt caching | None | Yes, billed and reported |
 
 - **Performance is mixed.**
-  - **ACE: best zero-shot result in the repo.** Accuracy is 0.862 against Decision-1's 0.741 and
-    GPT-6 Luna generation's 0.707, and raw ECE is 0.026. It even edges the best supervised
-    embedding baseline (0.844).
-  - **BANKING77: worse than both.** Accuracy is 0.779 against Decision-1's 0.870 and GPT-6 Luna
-    generation's 0.829. Because of the exact zeros, its NLL is 4× Decision-1's.
-- **Cost and speed.** It costs about 2–2.5× Decision-1 per request, but 1.3–2.6× less than GPT-6
-  Luna through the Responses API. It is also 2.5–3.5× faster than the Responses API at the
-  median.
+  - **ACE: on par with Decision-1.1 for the best zero-shot result.**
+    - **Accuracy** is 0.862, against 0.866 for Decision-1.1 (paired McNemar p = 0.71), 0.741 for
+      Decision-1 and 0.701–0.707 for GPT-6 Luna through the Responses API.
+    - **Calibration.** Raw ECE is 0.026, the same as Decision-1.1's.
+    - **Against supervised.** Both are numerically above the best supervised embedding baseline
+      (0.844); we did not test that gap.
+  - **BANKING77: worse than both Decision-1 models.**
+    - **Accuracy** is 0.779, against 0.870 for Decision-1, 0.839 for Decision-1.1 and 0.829 for
+      GPT-6 Luna generation.
+    - **NLL.** Because of the exact zeros, it is 4× Decision-1's.
+- **Cost and speed.**
+  - **Cost.** It costs about 2–2.5× Decision-1 per request (1.4–2.5× Decision-1.1), but 1.3–2.6×
+    less than GPT-6 Luna through the Responses API.
+  - **Speed (same-session A/B).** At the median it is 2.8–5.2× faster than the Responses API
+    (A1 and A1v), but 1.7–2× slower than Decision-1 and 2.6–3× slower than Decision-1.1, with a
+    much heavier tail (about 11% of calls take over 2 s).
 
 ![Accuracy vs cost and latency](accuracy_vs_cost_latency.png)
 
@@ -169,10 +184,18 @@ it (experiment **A2az**).
 
    ![Robustness vs Decision-1](robustness_vs_decision1.png)
 
-8. **Tokens and billing: no output tokens, and a three-times-larger hidden prompt.**
+8. **Tokens and billing: no output tokens, and a hidden template about 5× Decision-1's.**
    - **Output tokens.** `output_tokens` is always 0, so only input is billed.
-   - **Hidden prompt.** A one-word state with a 2-option question bills 118 tokens; Decision-1
-     bills 40. About 1 token per English word, the same as Decision-1.
+   - **Billed totals.** A one-word state with a 2-option question bills 118 tokens; Decision-1
+     bills 40. Both totals include 18 tokens of our own question and option text. About 1 token
+     per English word, the same as Decision-1.
+   - **Hidden template, like-for-like.**
+     - **Tokenizer.** The billed counts match OpenAI's `o200k_base` tokenizer exactly: billed
+       minus state tokens is 117 on all 18 states.
+     - **Estimate.** Subtracting our 18 tokens leaves **≈ 99 hidden tokens**, against Decision-1's
+       ≈ 21 (39 − 18, by the same method with the Qwen3.5 tokenizer).
+     - **Output:** [hidden-template.json](hidden-template.json); script:
+       `scripts/azure_decisions_hidden_template.py`.
    - **Per option.** About 7 tokens per option (Decision-1: 10), and about 13 with a
      description.
    - **Score levels.** 6 tokens per level.
@@ -212,25 +235,44 @@ it (experiment **A2az**).
         variant. Only 1 of 16 items moved by more than 0.2.
     - **Latency.** Two questions take 1.75× as long as one (Decision-1: 1.11×).
 
-11. **Latency: about 0.6 s at the median, but a long tail.**
+11. **Latency: about 0.65 s at the median, about twice Decision-1, with a long tail.**
 
-    | Request size | Median latency |
+    | Request size (mechanics probes, Azure only) | Median latency |
     |---|---|
     | 2–255 options | 550–611 ms (flat; refused calls included, which take as long) |
     | 221 → 65K uncached input tokens | 516–1,033 ms (nearly flat) |
     | 1 / 10 / 50 / 100 / 200 / 400 questions | 521 / 795 / 1,095 / 2,326 / 1,984 / 2,283 ms |
 
-    - **The tail.** Single calls take up to 10.7 s.
-    - **Benchmark p50 / p95:**
+    - **Same-session A/B.** On 2026-12-02 (13:46–14:06 UTC) we sent identical dev-split
+      requests (short catalog) to all five systems. Each example went to every system back to
+      back, in shuffled order, at concurrency 1, after 3 warmups. There were 510 calls, no
+      errors and no refusals. Ratios are paired medians of per-example latency over A2az, with
+      95% bootstrap CIs. Full data: [latency-ab.json](latency-ab.json).
 
-      | Run | Azure | Decision-1 |
-      |---|---|---|
-      | ACE | 602 / 2,741 ms | 777 / 1,695 ms |
-      | BANKING77 | 604 / 4,165 ms | 744 / 1,478 ms |
+      | System | ACE p50 / p95 ms (n = 60) | vs A2az | BANKING77 p50 / p95 ms (n = 36) | vs A2az |
+      |---|---|---|---|---|
+      | B1 Decision-1.1 | 278 / 318 | 0.39× [0.34, 0.42] | 289 / 370 | 0.33× [0.25, 0.51] |
+      | B1 Decision-1 | 347 / 465 | 0.50× [0.46, 0.61] | 342 / 832 | 0.58× [0.38, 0.65] |
+      | **A2az Azure Decisions** | **686 / 7,527** | – | **653 / 7,594** | – |
+      | A1 GPT-6 Luna, generate | 3,261 / 8,506 | 4.3× [3.4, 5.2] | 1,904 / 4,754 | 2.8× [2.0, 3.3] |
+      | A1v GPT-6 Luna, verbalized | 3,842 / 13,359 | 5.2× [3.7, 7.4] | 2,458 / 10,893 | 3.3× [2.7, 3.9] |
 
-    - **Against the Responses API.** GPT-6 Luna there (A1, reasoning `medium`) takes 1.5–2.1 s
-      at the median. That makes the Decisions API 2.5–3.5× faster, not the "about 10×" OpenAI
-      claims.
+    - **Against the Decision-1 models.** Azure Decisions is 1.7–2× slower than Decision-1 and
+      2.6–3× slower than Decision-1.1 at the median. Its tail is far heavier: 11–12% of its calls
+      took over 2 s (up to 13.4 s). Both Decision-1 models stayed under 1 s at p95, with a
+      single 15.8 s Decision-1 outlier on BANKING77.
+    - **Against the Responses API.** It is 2.8–5.2× faster at the median (A1 and A1v), not the
+      "about 10×" OpenAI claims.
+    - **Session-to-session variance.** Absolute latencies move between sessions. Here
+      Decision-1.1 was 1.3–1.4× faster than Decision-1 (paired ratio 0.78 on ACE, 0.70 on
+      BANKING77). The Decision-1.1 study's A/B on 2026-12-01 measured 2.7× (Decision-1 328 /
+      756 ms, Decision-1.1 123 / 173 ms). There was no drift within our session, so read the
+      ranking, not the exact ratios.
+    - **What is measured.** `latency_ms` covers the final HTTP call only. Client-side rate-limit
+      waits (Decision-1 allows about 9 RPM) and retries are excluded.
+    - **Benchmark runs (Azure only, concurrency 8).** The ACE and BANKING77 test runs had p50 /
+      p95 of 602 / 2,741 ms and 604 / 4,165 ms. The October Decision-1 and A1 benchmark latencies
+      used a different network path, so we no longer compare against them.
 
     ![Latency scaling](latency_scaling.png)
 
@@ -248,22 +290,25 @@ a product's quality, and the two benchmarks above already separate the models cl
 
 **Test sets** (product leaderboards, `--no-intersect`):
 
-| ACE (n = 1,100) | acc | macro-F1 | NLL | ECE | AURC | NLL after T | ECE after T | p50 ms | $/1k req |
+| ACE (n = 1,100) | acc | macro-F1 | NLL | ECE | AURC | NLL after T | ECE after T | benchmark p50 ms | $/1k req |
 |---|---|---|---|---|---|---|---|---|---|
-| **A2az Azure Decisions, short** | **0.862** | **0.865** | **0.332** | **0.026** | **0.037** | 0.365 | 0.059 | 602 | 0.086 |
+| B1 Decision-1.1, short (sibling study) | 0.866 | 0.872 | 0.309 | 0.026 | 0.034 | – | – | – | 0.034 |
+| A2az Azure Decisions, short | 0.862 | 0.865 | 0.332 | 0.026 | 0.037 | 0.365 | 0.059 | 602 | 0.086 |
 | A2az Azure Decisions, verbose | 0.848 | 0.850 | 0.367 | 0.054 | 0.040 | 0.382 | 0.064 | 675 | 0.092 |
 | S1 embeddings + logreg per field (supervised, best baseline) | 0.844 | 0.850 | 0.360 | 0.046 | 0.038 | 0.356 | 0.036 | 191 | 0.094 |
+| B1 Decision-1.1, verbose (sibling study) | 0.837 | 0.842 | 0.346 | 0.025 | 0.041 | – | – | – | – |
 | S1 embeddings + logreg (supervised) | 0.800 | 0.800 | 0.465 | 0.036 | 0.067 | 0.468 | 0.043 | 199 | 0.094 |
 | B1 Decision-1, verbose | 0.741 | 0.730 | 0.727 | 0.106 | 0.154 | 0.644 | 0.065 | 636 | 0.036 |
 | A1v GPT-6 Luna, verbalized, short | 0.707 | 0.718 | 0.889 | 0.189 | 0.137 | 0.886 | 0.188 | 2,241 | 0.226 |
 | A1 GPT-6 Luna, generate, short | 0.701 | 0.710 | 8.19 | 0.296 | 0.297 | 1.064 | 0.231 | 2,072 | 0.196 |
 | B1 Decision-1, short | 0.619 | 0.527 | 1.154 | 0.222 | 0.242 | 0.836 | 0.039 | 777 | 0.034 |
 
-| BANKING77 (n = 3,080) | acc | macro-F1 | NLL | ECE | AURC | NLL after T | ECE after T | p50 ms | $/1k req |
+| BANKING77 (n = 3,080) | acc | macro-F1 | NLL | ECE | AURC | NLL after T | ECE after T | benchmark p50 ms | $/1k req |
 |---|---|---|---|---|---|---|---|---|---|
 | S1 embeddings + logreg per field (supervised, best baseline) | 0.944 | 0.944 | 0.212 | 0.012 | 0.009 | 0.212 | 0.013 | 117 | 0.002 |
 | S1 embeddings + logreg (supervised) | 0.943 | 0.943 | 0.214 | 0.015 | 0.008 | 0.214 | 0.014 | 117 | 0.002 |
 | **B1 Decision-1, short** | **0.870** | **0.867** | **0.492** | **0.015** | **0.031** | 0.492 | 0.014 | 744 | 0.034 |
+| B1 Decision-1.1, short (sibling study) | 0.839 | 0.832 | 0.580 | 0.024 | 0.034 | – | – | – | 0.046 |
 | A1v GPT-6 Luna, verbalized | 0.829 | 0.823 | 1.149 | 0.078 | 0.061 | 1.112 | 0.024 | 1,113 | 0.139 |
 | A1 GPT-6 Luna, generate | 0.829 | 0.823 | 4.73 | 0.171 | 0.171 | 1.201 | 0.025 | 1,510 | 0.083 |
 | A2az Azure Decisions, short | 0.779 | 0.773 | 2.082 | 0.088 | 0.072 | 1.063 | 0.075 | 604 | 0.066 |
@@ -273,10 +318,31 @@ a product's quality, and the two benchmarks above already separate the models cl
 - **A2az cost** is list price (input tokens × $0.10/M, no cache discount). The other rows are
   logged costs.
 - **"After T"** means after temperature scaling fitted on the calibration split.
+- **Decision-1.1 rows** are copied from the
+  [Decision-1.1 study](../2026-12-01-decision-1.1/README.md) (branch
+  `karolzak/decision-1-1-benchmarks`, same test items). Its after-T values use T
+  cross-validated on test, so they are left out here.
+- **Benchmark p50** comes from each benchmark run, at concurrency 8 and on different days. The
+  Decision-1 and GPT-6 Luna runs date from October and used a different network path. These
+  values are not comparable across rows; finding 11 has a same-session A/B.
 - **Per-class tables, reliability and risk-coverage plots:**
   [ace/report-test.md](ace/report-test.md) and [banking77/report-test.md](banking77/report-test.md).
 
-12. **ACE: the best zero-shot result in the repo, and well calibrated out of the box.**
+12. **ACE: on par with Decision-1.1 for the best zero-shot result, and well calibrated out of
+    the box.**
+    - **Head-to-head with Decision-1.1.** Its predictions come from the sibling study (branch
+      `karolzak/decision-1-1-benchmarks`), on the same 1,100 test items. The paired McNemar
+      test finds no difference on matching catalogs:
+
+      | Pair (ACE test, n = 1,100) | Accuracy | Δ [95% CI] | Discordant (A2az-only / D1.1-only) | McNemar p |
+      |---|---|---|---|---|
+      | Short vs short | 0.862 vs 0.866 | −0.5 pt [−2.3, +1.4] | 54 / 59 | 0.71 |
+      | Verbose vs verbose | 0.848 vs 0.837 | +1.1 pt [−1.0, +3.3] | 80 / 68 | 0.37 |
+
+      - **Agreement.** The two predict the same label on 89% (short) and 86% (verbose) of
+        items. All four catalog pairings: [vs-decision-1.1.json](vs-decision-1.1.json).
+      - **Against supervised.** Both are numerically above the best supervised baseline
+        (0.844); we did not test that gap.
     - **Not-Applicable from GPT-6 Luna, Non-Compliant from Decision-1.** The Decisions API gets
       Not-Applicable right as GPT-6 Luna does, and Non-Compliant nearly as well as
       Decision-1. Each of the others fails on one of the two:
@@ -295,11 +361,22 @@ a product's quality, and the two benchmarks above already separate the models cl
       - The gold option never got probability 0.
       - All 272 answers at p_max ≥ 0.995 (25%) were correct.
     - **Temperature scaling hurts.** The fitted T < 1 sharpens, and test NLL rises from 0.332 to
-      0.365. The test set is harder than calibration, as noted in the
-      [ACE baseline](../2026-10-13-ace-baseline/README.md).
+      0.365.
+      - **Why.** The test set is harder than calibration, as noted in the
+        [ACE baseline](../2026-10-13-ace-baseline/README.md). Calibration-split accuracy is
+        0.963 / 0.957 (short / verbose), against 0.862 / 0.848 on test.
+      - **Decision-1.1 shares this ~11-point gap:** 0.978 / 0.956 against 0.866 / 0.837. Its
+        calibration-fitted T also sharpened and made test ECE worse. Decision-1's own gap is
+        only 1–5 points.
+      - **Two possible causes, which this data cannot separate:**
+        - the train-derived calibration split looks filtered for LLM agreement;
+        - public ACE train data may be in the newer models' training data.
+      - **So for both newer models,** a T fitted on the ACE calibration split misleads. The
+        Decision-1.1 study fits T by cross-validation on test instead.
 
-13. **BANKING77: below Decision-1 and below GPT-6 Luna's own generation.**
-    - **Accuracy** is 0.779, against 0.870 for Decision-1 and 0.829 for A1.
+13. **BANKING77: below both Decision-1 models and below GPT-6 Luna's own generation.**
+    - **Accuracy** is 0.779, against 0.870 for Decision-1, 0.839 for Decision-1.1 and 0.829 for
+      A1. Decision-1 is still the best zero-shot model here.
     - **It shares GPT-6 Luna's label confusions:** agreement is 0.88 with A1 and 0.855 with
       Decision-1.
     - **Head-to-head with Decision-1.** A2az is wrong where Decision-1 is right on 327 items;
@@ -337,7 +414,10 @@ a product's quality, and the two benchmarks above already separate the models cl
     - **Against Decision-1.** The rate is 2.4× Decision-1's ($0.042/M). Per request this
       becomes:
       - 1.9× on BANKING77, where Azure needs fewer tokens at 77 options;
-      - 2.5× on ACE, where it needs about 3× the hidden prompt at 3 options.
+      - 2.5× on ACE, where at 3 options its larger hidden template (≈ 99 vs ≈ 21 tokens)
+        weighs more.
+    - **Against Decision-1.1,** per request it is 1.4× on BANKING77 ($0.066 vs $0.046 per 1k)
+      and 2.5× on ACE ($0.086 vs $0.034 per 1k), using the sibling study's logged costs.
     - **Against the Responses API,** it is 1.3–2.6× cheaper than GPT-6 Luna (A1 / A1v). There,
       reasoning tokens dominate.
     - **Caching** can cut repeated long states by up to 90%. Decision-1 has no such discount.
@@ -348,7 +428,7 @@ Confidence levels follow the Decision-1 write-up: **strong** (follows directly f
 **likely** (best explanation), **speculation** (plausible, untested).
 
 ```text
-input (string or messages) --> user message --+-- hidden template (~118 tokens incl. one small question)
+input (string or messages) --> user message --+-- hidden template (~99 tokens; 118 billed with a minimal 2-option question)
      cacheable prefix, billed once                |
                                                   +--> question 1 + its options (own template) --> scores --+
                                                   +--> question 2 + its options (own template) --> scores --+--> round to 0.01,
@@ -359,7 +439,8 @@ input (string or messages) --> user message --+-- hidden template (~118 tokens i
 - **Rendering (strong):**
   - A string `input` becomes the same user message as the message-array form, since the two
     share a cache entry.
-  - A hidden template adds about 80 tokens more than Decision-1's.
+  - Billing uses the `o200k_base` tokenizer. The hidden template is ≈ 99 tokens, against
+    Decision-1's ≈ 21.
   - Each option is rendered in about 7 tokens.
   - The question `name` is not shown to the model.
 - **One inference per question, continuing a shared prefix (likely).** Four things point
@@ -399,9 +480,16 @@ input (string or messages) --> user message --+-- hidden template (~118 tokens i
 ## Practical guidance
 
 - **Use it for reasoning-style decisions with few options,** such as compliance and policy
-  checks. There it beat everything zero-shot we have, with good raw calibration.
-- **Prefer Decision-1 for many-way intent routing.** It was more accurate (0.870 vs 0.779),
-  calibrated, half the price and with a tighter latency tail.
+  checks. On ACE it matched Decision-1.1 (0.862 vs 0.866, p = 0.71) with equally good raw
+  calibration. Decision-1.1 is, however, 2.5× cheaper per request there and 2.6–3× faster at
+  the median, so Azure Decisions mainly wins where staying inside Azure OpenAI matters.
+- **Prefer the Decision-1 models for many-way intent routing.** On BANKING77:
+  - Decision-1 is the most accurate (0.870, at $0.034 per 1k requests);
+  - Decision-1.1 comes next (0.839, at $0.046 per 1k);
+  - Azure Decisions trails (0.779, at $0.066 per 1k).
+
+  Both Decision-1 models are also better calibrated (ECE 0.015 / 0.024 vs 0.088). In the
+  same-session A/B they were 1.7–3× faster at the median, with a much tighter tail.
 - **Do not take its zeros literally.** For log-loss or downstream expected-value maths, smooth
   them, e.g. `(1 − ε)·p + ε/K` with ε of a few percent.
 - **Treat probabilities as ±0.05 noisy,** and average repeats if you need finer resolution.
@@ -434,7 +522,16 @@ uv run python scripts/run_experiment.py --experiment a2az_azure_openai_decisions
 uv run python scripts/build_report.py --dataset ace --split test --no-intersect
 uv run python scripts/build_report.py --dataset banking77 --split test --no-intersect
 uv run python scripts/azure_decisions_charts.py
+uv run --with tiktoken python scripts/azure_decisions_hidden_template.py           # -> hidden-template.json (no API calls)
+uv run python scripts/azure_decisions_vs_decision11.py --other-runs <Decision-1.1 worktree>/artifacts/runs/ace   # -> vs-decision-1.1.json
+uv run python scripts/azure_decisions_latency_ab.py                                 # same-session A/B (~$0.05) -> latency-ab.json
+uv run python scripts/azure_decisions_latency_ab.py --summarize-only                # rebuild the summary from artifacts/latency/latency_ab.jsonl
 ```
+
+The latency A/B and the Decision-1.1 comparison need the `b1_decision11` experiment, the
+`decision-1.1` model config and the Decision-1.1 predictions. These live on branch
+`karolzak/decision-1-1-benchmarks`. Raw per-call A/B data is written to `artifacts/latency/`
+(git-ignored).
 
 The probe target and experiment use the endpoint `<Azure OpenAI base URL>decisions`. The
 base URL comes from the Foundry resource in `.env` (`Settings.azure_openai_decisions_url`). See
