@@ -23,6 +23,10 @@ training was done, and we could not reproduce that part.
   single-pass decision scoring".
 - **What we tested:** only Decision-1. Jev and the OpenAI Decisions API were not tested because
   we had no API keys.
+- **Decision-1.1 (December 2026 follow-up):** Microsoft's successor uses the same API but a
+  different base model, Gemma 4 26B-A4B (billed tokens match its tokenizer exactly). On the
+  same test sets, ACE accuracy rises from 0.741 to 0.866 and BANKING77 falls from 0.870 to
+  0.839. Details: [Decision-1.1 vs Decision-1](results/2026-12-01-decision-1.1/README.md).
 - **How we tested it:**
   1. **About 2,000 deliberately altered requests to the API.** We reordered, renamed and
      duplicated options, changed the question, sent empty inputs, used 2–256 options and put
