@@ -6,10 +6,12 @@ A record is one labelled decision. The only required fields are the gold label a
   that at least contains the predicted option; or
 - the predicted option (`pred`) plus the probability the model gave it (`confidence`).
 
-When every record carries a full distribution the data is in **full** mode and every
-calibrator applies. Otherwise it is in **top-label** mode: only the confidence of the predicted
-option is known, which is still enough to measure the gap and to fix the confidence used for
-automate-or-escalate thresholds.
+When every record carries a probability for every option (and, unless the option list was
+given explicitly, they sum to 1) the data is in **full** mode and every calibrator applies.
+Otherwise it is in **top-label** mode: only the confidence of the predicted option is known,
+which is still enough to measure the gap and to fix the confidence used for
+automate-or-escalate thresholds. A stored `pred` that is one of the options is kept as the
+decision even when another option has a higher probability.
 
 Careful: `confidence` must be a probability. Decision-1's API also returns a `confidence`
 field that is the normalised `(p_max - 1/K) / (1 - 1/K)`, not a probability; pass its
@@ -34,6 +36,8 @@ PRED_KEYS = ("pred", "predicted", "prediction", "choice")
 GOLD_KEYS = ("gold", "label", "y_true", "target")
 CONF_KEYS = ("confidence", "conf", "p_pred")
 SUM_TOL = 1e-3  # a row whose probabilities sum to 1 within this is a full distribution
+PROB_TOL = 1e-6  # probabilities up to 1 + this are accepted (float noise)
+GRIDS = (0.1, 0.01)
 
 
 @dataclass
@@ -109,10 +113,14 @@ class Predictions:
             [self.ids[i] for i in idx],
         )
 
-    def with_probs(self, P: np.ndarray) -> Predictions:
-        """New distributions; the decision becomes their argmax (current decision wins ties)."""
+    def with_probs(self, P: np.ndarray, keep_decision: bool = False) -> Predictions:
+        """New distributions. The decision becomes their argmax (current decision wins ties),
+        or stays as it is with `keep_decision`."""
         rows = np.arange(len(P))
-        pred = np.where(P[rows, self.pred] >= P.max(axis=1), self.pred, P.argmax(axis=1))
+        if keep_decision:
+            pred = self.pred
+        else:
+            pred = np.where(P[rows, self.pred] >= P.max(axis=1), self.pred, P.argmax(axis=1))
         return Predictions(self.labels, pred, P[rows, pred], self.gold, P, self.ids)
 
     def with_conf(self, conf: np.ndarray) -> Predictions:
@@ -135,6 +143,30 @@ def rescale_top(P: np.ndarray, pred: np.ndarray, conf: np.ndarray) -> np.ndarray
         out[one_hot] = ((1.0 - conf[one_hot]) / (P.shape[1] - 1))[:, None]
     out[rows, pred] = conf
     return out
+
+
+def detect_grid(values: np.ndarray, min_values: int = 50, share: float = 0.99) -> float | None:
+    """Coarsest of 0.1 / 0.01 that nearly all strictly interior probabilities sit on (an API
+    that rounds its output), or None."""
+    v = np.asarray(values, dtype=float).ravel()
+    inner = v[(v > 0) & (v < 1)]
+    if inner.size < min_values:
+        return None
+    for step in GRIDS:
+        x = inner / step
+        if np.mean(np.abs(x - np.round(x)) < 1e-6) >= share:
+            return step
+    return None
+
+
+def _check_prob(rid: str, name: str, v: Any) -> float:
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        raise ValueError(f"row {rid!r}: {name} = {v!r} is not a number") from None
+    if not np.isfinite(x) or x < 0 or x > 1 + PROB_TOL:
+        raise ValueError(f"row {rid!r}: {name} = {v!r} is not a probability in [0, 1]")
+    return min(x, 1.0)
 
 
 # ------------------------------------------------------------------------------ reading
@@ -202,17 +234,31 @@ def filter_rows(rows: list[dict[str, Any]], where: Sequence[str]) -> list[dict[s
 
 def parse_rows(rows: list[dict[str, Any]], labels: Sequence[str] | None = None,
                top_label: bool = False, require_gold: bool = True,
-               id_key: str = "id") -> tuple[Predictions, dict[str, Any]]:
-    """Turn records into `Predictions` (see module docstring for the accepted fields)."""
+               id_key: str = "id", extend_labels: bool = False
+               ) -> tuple[Predictions, dict[str, Any]]:
+    """Turn records into `Predictions` (see module docstring for the accepted fields).
+
+    `labels` is the full option catalogue; options outside it are an error unless
+    `extend_labels` appends them. Rows are a full distribution only when they carry every
+    option and, unless `labels` was given, sum to 1 (anything else is top-label data, never
+    renormalised into a distribution it does not describe).
+    """
     info: dict[str, Any] = {"rows": len(rows), "dropped_no_prediction": 0, "dropped_no_gold": 0}
     parsed = []
     for i, r in enumerate(rows):
+        rid = str(r.get(id_key, f"row-{i}"))
         probs = _first(r, PROB_KEYS)
         if isinstance(probs, list):
             if labels is None:
                 raise ValueError("list-valued probabilities need an explicit label order")
             probs = dict(zip(labels, probs, strict=True))
-        probs = {str(k): float(v) for k, v in probs.items()} if probs else None
+        if probs:
+            probs = {str(k): _check_prob(rid, f"probability of {k!r}", v)
+                     for k, v in probs.items()}
+            if sum(probs.values()) <= 0:
+                raise ValueError(f"row {rid!r}: probabilities sum to 0")
+        else:
+            probs = None
         pred = _first(r, PRED_KEYS)
         conf = _first(r, CONF_KEYS)
         gold = _first(r, GOLD_KEYS)
@@ -222,56 +268,59 @@ def parse_rows(rows: list[dict[str, Any]], labels: Sequence[str] | None = None,
         if gold is None and require_gold:
             info["dropped_no_gold"] += 1
             continue
-        parsed.append((str(r.get(id_key, f"row-{i}")), probs,
-                       None if pred is None else str(pred),
-                       None if conf is None else float(conf),
+        parsed.append((rid, probs, None if pred is None else str(pred),
+                       None if conf is None else _check_prob(rid, "confidence", conf),
                        None if gold is None else str(gold)))
     if not parsed:
         raise ValueError("no usable rows (need a gold label and probabilities or "
                          "pred + confidence)")
 
-    if labels is None:
-        seen = set()
-        for _, probs, pred, _, gold in parsed:
-            seen.update(probs or ())
-            seen.update(x for x in (pred, gold) if x is not None)
-        labels = sorted(seen)
-    labels = list(labels)
-    index = {v: k for k, v in enumerate(labels)}
+    seen: set[str] = set()
     for _, probs, pred, _, gold in parsed:
-        unknown = {x for x in [*(probs or ()), pred, gold] if x is not None} - index.keys()
-        if unknown:
-            raise ValueError(f"labels not in the label set: {sorted(unknown)[:5]}")
+        seen.update(probs or ())
+        seen.update(x for x in (pred, gold) if x is not None)
+    explicit = labels is not None
+    labels = sorted(seen) if labels is None else list(labels)
+    unknown = sorted(seen - set(labels))
+    if unknown:
+        if not extend_labels:
+            raise ValueError(f"labels not in the label set: {unknown[:5]}")
+        labels += unknown
+        explicit = False
+        info["labels_added"] = unknown
+    index = {v: k for k, v in enumerate(labels)}
+
+    def complete(probs: dict[str, float] | None) -> bool:
+        return probs is not None and index.keys() <= probs.keys()
 
     full = not top_label and all(
-        probs is not None and (index.keys() <= probs.keys()
-                               or abs(sum(probs.values()) - 1) <= SUM_TOL)
+        complete(probs) and (explicit or abs(sum(probs.values()) - 1) <= SUM_TOL)
         for _, probs, *_ in parsed)
+    raw = [v for _, probs, _, conf, _ in parsed
+           for v in (probs.values() if probs else (conf,))]
     n, K = len(parsed), len(labels)
     P = np.zeros((n, K)) if full else None
     pred_idx, conf_arr = np.zeros(n, dtype=int), np.zeros(n)
     gold_idx = np.full(n, -1)
     for i, (rid, probs, pred, conf, gold) in enumerate(parsed):
         if probs:
-            top = max(probs, key=probs.__getitem__)
-            if pred in probs and probs[pred] >= probs[top]:
-                top = pred  # keep the stored decision on exact ties
+            # a stored decision is kept even when another option scores higher
+            top = pred if pred is not None else max(probs, key=probs.__getitem__)
             if full:
-                row = np.array([probs.get(v, 0.0) for v in labels])
-                P[i] = row / row.sum() if row.sum() > 0 else 1.0 / K
+                row = np.array([probs[v] for v in labels])
+                P[i] = row / row.sum()
                 conf = float(P[i, index[top]])
             else:
-                top = pred if pred is not None else top
                 conf = probs.get(top, conf)
             pred = top
         if conf is None:
             raise ValueError(f"row {rid!r}: no probability for the predicted option {pred!r}")
-        pred_idx[i], conf_arr[i] = index[pred], float(np.clip(conf, 0.0, 1.0))
+        pred_idx[i], conf_arr[i] = index[pred], conf
         gold_idx[i] = index[gold] if gold is not None else -1
     has_gold = bool((gold_idx >= 0).all())
     info.update(n=n, K=K, mode="full" if full else "top-label",
-                partial_rows=sum(1 for _, p, *_ in parsed
-                                 if p is None or not index.keys() <= p.keys()))
+                partial_rows=sum(1 for _, p, *_ in parsed if not complete(p)),
+                prob_grid=detect_grid(np.asarray(raw, dtype=float)))
     data = Predictions(labels, pred_idx, conf_arr, gold_idx if has_gold else None, P,
                        [p[0] for p in parsed])
     return data, info
@@ -280,13 +329,14 @@ def parse_rows(rows: list[dict[str, Any]], labels: Sequence[str] | None = None,
 def load_predictions(path: str | Path, gold_file: str | Path | None = None,
                      where: Sequence[str] = (), labels: Sequence[str] | None = None,
                      top_label: bool = False, require_gold: bool = True,
-                     id_key: str = "id") -> tuple[Predictions, dict[str, Any]]:
+                     id_key: str = "id", extend_labels: bool = False
+                     ) -> tuple[Predictions, dict[str, Any]]:
     rows = read_rows(path)
     unmatched = 0
     if gold_file:
         rows, unmatched = merge_gold(rows, read_rows(gold_file), id_key)
     rows = filter_rows(rows, where)
-    data, info = parse_rows(rows, labels, top_label, require_gold, id_key)
+    data, info = parse_rows(rows, labels, top_label, require_gold, id_key, extend_labels)
     info.update(source=str(path), gold_file=str(gold_file) if gold_file else None,
                 where=list(where), unmatched_gold=unmatched)
     return data, info

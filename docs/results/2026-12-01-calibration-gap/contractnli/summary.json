@@ -7,6 +7,7 @@
     "K": 3,
     "mode": "full",
     "partial_rows": 0,
+    "prob_grid": null,
     "source": "docs/results/2026-10-23-unseen/decision1.jsonl",
     "gold_file": "docs/results/2026-10-23-unseen/items.jsonl",
     "where": [

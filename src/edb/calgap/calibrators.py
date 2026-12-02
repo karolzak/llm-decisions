@@ -64,12 +64,14 @@ class Calibrator:
     top_label: ClassVar[bool] = True  # rewrites only the confidence of the decision
     complexity: ClassVar[int] = 0  # rough number of degrees of freedom, used to break ties
     monotone: ClassVar[bool] = False  # top-label maps that preserve the confidence ranking
+    strictly_monotone: ClassVar[bool] = False  # ... and never merge distinct confidences
     changes_decision: ClassVar[bool] = False  # may pick a different option than the model
 
     def __init__(self, **params: Any):
         self.params: dict[str, Any] = dict(params)
         self.labels: list[str] | None = None
         self.n_fit = 0
+        self.input_mode: str | None = None  # "full" or "top-label": how the fit data loaded
 
     def fit(self, data: Predictions) -> Calibrator:
         if data.gold is None:
@@ -77,7 +79,7 @@ class Calibrator:
         if self.requires_full and not data.full:
             raise ValueError(f"{self.name} needs every option's probability (full mode)")
         self._fit(data)
-        self.labels, self.n_fit = list(data.labels), data.n
+        self.labels, self.n_fit, self.input_mode = list(data.labels), data.n, data.mode
         return self
 
     def transform(self, data: Predictions) -> Predictions:
@@ -88,7 +90,7 @@ class Calibrator:
         if self.labels is not None and list(data.labels) != self.labels:
             raise ValueError(f"{self.name} was fitted on labels {self.labels[:5]}..., "
                              f"got {list(data.labels)[:5]}...")
-        return data.with_probs(self._map_probs(data.P))
+        return data.with_probs(self._map_probs(data.P), keep_decision=not self.changes_decision)
 
     def map_conf(self, conf: np.ndarray | float) -> np.ndarray:
         if not self.top_label:
@@ -99,13 +101,22 @@ class Calibrator:
         """Smallest raw confidence whose calibrated value is >= t (None if never reached)."""
         raise NotImplementedError(f"{self.name} is not monotone")
 
+    def _bounded_inverse(self, t: float, raw: float) -> float | None:
+        """`raw` inverts the unclipped map; respect the range the clipped map can reach."""
+        if float(self.map_conf(1.0)) < t:
+            return None
+        if float(self.map_conf(0.0)) >= t:
+            return 0.0
+        return float(np.clip(raw, 0.0, 1.0))
+
     def describe(self) -> str:
         return self.summary
 
     def to_dict(self) -> dict[str, Any]:
         return {"format": FORMAT, "method": self.name, "params": _jsonable(self.params),
                 "labels": self.labels, "n_fit": self.n_fit,
-                "mode": "full" if self.requires_full else "top-label"}
+                "mode": "full" if self.requires_full else "top-label",
+                "input_mode": self.input_mode}
 
     def _fit(self, data: Predictions) -> None:
         raise NotImplementedError
@@ -132,6 +143,7 @@ def _jsonable(x: Any) -> Any:
 # ------------------------------------------------------------------------- top-label maps
 class Identity(Calibrator):
     name, summary, complexity, monotone = "none", "no recalibration (baseline)", 0, True
+    strictly_monotone = True
 
     def _fit(self, data: Predictions) -> None:
         pass
@@ -143,11 +155,11 @@ class Identity(Calibrator):
         return conf
 
     def inverse(self, t: float) -> float | None:
-        return float(t)
+        return self._bounded_inverse(t, float(t))
 
 
 class TopTemperature(Calibrator):
-    name, complexity, monotone = "top_temp", 1, True
+    name, complexity, monotone, strictly_monotone = "top_temp", 1, True, True
     summary = "temperature on the decision's confidence: sigmoid(logit(c) / T)"
 
     def _fit(self, data: Predictions) -> None:
@@ -163,14 +175,21 @@ class TopTemperature(Calibrator):
         return expit(clogit(conf) / self.params["T"])
 
     def inverse(self, t: float) -> float | None:
-        return float(expit(clogit(t) * self.params["T"]))
+        return self._bounded_inverse(t, float(expit(clogit(t) * self.params["T"])))
 
     def describe(self) -> str:
-        return f"top-label temperature T={self.params['T']:.3f}" + _t_hint(self.params["T"])
+        T = self.params["T"]
+        if T > 1.05:
+            hint = " (>1: pulls confidence toward 0.5)"
+        elif T < 0.95:
+            hint = " (<1: pushes confidence away from 0.5)"
+        else:
+            hint = " (~1: already calibrated)"
+        return f"top-label temperature T={T:.3f}{hint}"
 
 
 class Platt(Calibrator):
-    name, complexity, monotone = "platt", 2, True
+    name, complexity, monotone, strictly_monotone = "platt", 2, True, True
     summary = "logistic map of the decision's confidence: sigmoid(a * logit(c) + b)"
     REG = 1e-3
 
@@ -194,7 +213,8 @@ class Platt(Calibrator):
         return expit(self.params["a"] * clogit(conf) + self.params["b"])
 
     def inverse(self, t: float) -> float | None:
-        return float(expit((clogit(t) - self.params["b"]) / self.params["a"]))
+        a, b = self.params["a"], self.params["b"]
+        return self._bounded_inverse(t, float(expit((clogit(t) - b) / a)))
 
     def describe(self) -> str:
         return f"Platt a={self.params['a']:.3f}, b={self.params['b']:+.3f}"
@@ -384,6 +404,7 @@ def from_dict(d: dict[str, Any]) -> Calibrator:
     cal.params = dict(d.get("params") or {})
     cal.labels = d.get("labels")
     cal.n_fit = int(d.get("n_fit") or 0)
+    cal.input_mode = d.get("input_mode")
     return cal
 
 

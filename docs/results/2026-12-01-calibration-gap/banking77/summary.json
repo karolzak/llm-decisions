@@ -7,6 +7,7 @@
     "K": 77,
     "mode": "top-label",
     "partial_rows": 2000,
+    "prob_grid": null,
     "source": "configs/reference/banking77__b1_decision1__short__calibration.jsonl.gz",
     "gold_file": null,
     "where": [],
@@ -366,30 +367,30 @@
           "accepted": 1783,
           "coverage": 0.8915,
           "accuracy": 0.900168255748738,
-          "accuracy_lb": 0.8853814970238165,
-          "calibrated_value": 0.5534781568629489
+          "accuracy_lb": 0.8853814970238165
         },
         "assured": {
           "fold_thresholds": [
-            0.635792,
-            0.632359,
-            0.630079,
-            0.628701,
-            0.62952
+            0.708926,
+            0.730313,
+            0.703491,
+            0.708926,
+            0.721274
           ],
           "held_out": {
-            "coverage": 0.848,
-            "accepted": 1696,
-            "accuracy": 0.9162735849056604,
-            "accuracy_lb": 0.9021319838934688
+            "coverage": 0.787,
+            "accepted": 1574,
+            "accuracy": 0.9371029224904701,
+            "accuracy_lb": 0.9240121712253003
           },
           "deploy": {
-            "threshold": 0.628303,
-            "accepted": 1705,
-            "coverage": 0.8525,
-            "accuracy": 0.9143695014662757,
-            "accuracy_lb": 0.9001380757176757,
-            "calibrated_value": 0.6168727437067862
+            "threshold": 0.711886,
+            "accepted": 1582,
+            "coverage": 0.791,
+            "accuracy": 0.9355246523388117,
+            "accuracy_lb": 0.9223357738122581,
+            "candidates": 20,
+            "z": 2.807033768343811
           }
         },
         "nominal_calibrated": {
@@ -420,30 +421,30 @@
           "accepted": 1436,
           "coverage": 0.718,
           "accuracy": 0.9505571030640668,
-          "accuracy_lb": 0.9380926627195048,
-          "calibrated_value": 0.8002377380115064
+          "accuracy_lb": 0.9380926627195048
         },
         "assured": {
           "fold_thresholds": [
-            0.87536,
-            0.902594,
-            0.846769,
-            0.902594,
-            0.89051
+            0.927315,
+            0.956576,
+            0.93025,
+            0.951869,
+            0.956182
           ],
           "held_out": {
-            "coverage": 0.6515,
-            "accepted": 1303,
-            "accuracy": 0.9623944742900997,
-            "accuracy_lb": 0.9506315677203541
+            "coverage": 0.554,
+            "accepted": 1108,
+            "accuracy": 0.973826714801444,
+            "accuracy_lb": 0.9626634710506139
           },
           "deploy": {
-            "threshold": 0.869085,
-            "accepted": 1340,
-            "coverage": 0.67,
-            "accuracy": 0.9619402985074627,
-            "accuracy_lb": 0.9503045781966594,
-            "calibrated_value": 0.8478030650534615
+            "threshold": 0.930198,
+            "accepted": 1163,
+            "coverage": 0.5815,
+            "accuracy": 0.9707652622527945,
+            "accuracy_lb": 0.9594256663513834,
+            "candidates": 20,
+            "z": 2.807033768343811
           }
         },
         "nominal_calibrated": {

@@ -56,14 +56,14 @@ Accept the decision when confidence ≥ t. Calibrated column uses `temperature`,
 
 ### Threshold for a target accuracy
 
-Cut point chosen empirically on raw confidence so the automated items reach the target. *Point* requires the observed accuracy ≥ target; *assured* requires its 95% Wilson lower bound ≥ target (automates less, but the point rule falls short on new data about half the time). Chosen on training folds and scored on the held-out fold (honest estimate), then re-chosen on all items for deployment. An empirically chosen cut point does not need calibration: monotone fixes only relabel it.
+Cut point chosen empirically on raw confidence so the automated items reach the target. *Point* requires the observed accuracy ≥ target; *assured* requires a one-sided 95% lower bound ≥ target that holds across the up to 20 cut points it searches (Bonferroni-corrected Wilson), so the chosen cut point misses the target on new data at most 5% of the time; the point rule falls short about half the time. Chosen on training folds and scored on the held-out fold (honest estimate), then re-chosen on all items for deployment. An empirically chosen cut point does not need calibration: monotone fixes only relabel it. Deploy thresholds are on the **raw** confidence scale (`apply --raw-threshold`); the value in brackets is the same cut on the recommended calibrator's scale, shown only when that map keeps the accepted set unchanged.
 
 | Target | Rule | Held-out: automated / accuracy (LB) | Deploy: raw threshold | Deploy: in-sample automated / accuracy | Calibrated cut-off ≥ target, held out |
 |---|---|---|---|---|---|
 | 90% | point | 42.4% / 89.8% (≥85.9%) | 0.9459 | 43.2% / 90.0% | 33.1% automated, acc 95.0% (≥91.4%) |
-| 90% | assured | 32.8% / 94.1% (≥90.3%) | 0.9806 | 33.5% / 94.2% |  |
+| 90% | assured | 22.6% / 98.8% (≥95.6%) | 0.9930 | 22.2% / 98.8% |  |
 | 95% | point | 30.4% / 95.0% (≥91.2%) | 0.9838 | 30.8% / 95.0% | 20.3% automated, acc 99.3% (≥96.2%) |
-| 95% | assured | 21.1% / 98.7% (≥95.3%) | 0.9926 | 22.8% / 98.8% |  |
+| 95% | assured | not reachable | not reachable | – |  |
 
 ## 4. Gap by predicted option
 
@@ -84,7 +84,8 @@ Largest |gap| × count first (top 10; full table in `per_class.csv`).
 
 ## 6. Next steps
 
-- The recommended calibrator is saved as `calibrator.json`. Apply it to new predictions:
-  `python -m edb.calgap apply new_predictions.jsonl --calibrator calibrator.json --threshold <t> --out calibrated.jsonl`
+- The recommended calibrator is saved as `calibrator.json`. Apply it to new predictions and route on one of two scales:
+  - raw confidence, with a deploy threshold from §3 (what was evaluated there): `python -m edb.calgap apply new_predictions.jsonl --calibrator calibrator.json --raw-threshold <raw cut> --out calibrated.jsonl`
+  - calibrated confidence, with a literal cut-off t: `python -m edb.calgap apply new_predictions.jsonl --calibrator calibrator.json --threshold <t> --out calibrated.jsonl`
 - Re-run `diagnose` on a fresh labelled sample periodically, and whenever the prompt, option set, model version or input mix changes.
 - A calibrator fitted here only transfers to data like this sample. If production inputs differ, label a sample of them and re-check.

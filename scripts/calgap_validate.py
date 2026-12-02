@@ -153,12 +153,11 @@ def threshold_transfer(case: Case, diag: Diagnosis, test: Predictions) -> list[d
         lit_cal = policy(test_fixed.conf, test_fixed.correct, A)
         for rule, r in (("point", row), ("assured", row["assured"])):
             dep, held = r["deploy"], r["held_out"]
-            if dep is None:
-                continue
-            emp = policy(test.conf, test.correct, dep["threshold"])
+            # an unreachable target is a result too: nothing is automated
+            emp = policy(test.conf, test.correct, None if dep is None else dep["threshold"])
             rows.append({
                 "dataset": case.key, "target": A, "rule": rule,
-                "raw_threshold": dep["threshold"],
+                "raw_threshold": None if dep is None else dep["threshold"],
                 "cv_coverage": held["coverage"], "cv_accuracy": held["accuracy"],
                 "test_coverage": emp["coverage"], "test_accuracy": emp["accuracy"],
                 "test_accuracy_lb": emp["accuracy_lb"],
@@ -342,16 +341,18 @@ def tables_md(gaps, transfers, thresholds, budget, seconds: float) -> str:
             f"| {r['loss_metric']} {r['cv_loss']:.3f} → {r['test_loss']:.3f} |")
     out += ["", "## 3. Automate-or-escalate thresholds: calibration → test", "",
             "Empirical cut point picked on the calibration split for the target accuracy "
-            "(*point*: observed accuracy ≥ target; *assured*: its 95% Wilson lower bound ≥ "
-            "target), then applied to test; compared with reading the confidence literally "
-            "(accept when p ≥ target) before and after the recommended fix.", "",
+            "(*point*: observed accuracy ≥ target; *assured*: a one-sided 95% Wilson lower "
+            "bound ≥ target, Bonferroni-corrected over at most 20 cut points fixed from the "
+            "confidences alone), then applied to test; compared with reading the confidence "
+            "literally (accept when p ≥ target) before and after the recommended fix.", "",
             "| Dataset | Target | Rule | Raw cut | Promised (CV): automated / acc | Test: "
             "automated / acc (95% LB) | Literal p ≥ target, raw: automated / acc | "
             "Literal, calibrated |",
             "|---|---|---|---|---|---|---|---|"]
     for r in thresholds:
+        cut = "not reachable" if r["raw_threshold"] is None else f"{r['raw_threshold']:.4f}"
         out.append(
-            f"| {r['dataset']} | {r['target']:.0%} | {r['rule']} | {r['raw_threshold']:.4f} "
+            f"| {r['dataset']} | {r['target']:.0%} | {r['rule']} | {cut} "
             f"| {_pct(r['cv_coverage'])} / {_pct(r['cv_accuracy'])} "
             f"| {_pct(r['test_coverage'])} / {_pct(r['test_accuracy'])} "
             f"({_pct(r['test_accuracy_lb'])}) "

@@ -12,19 +12,22 @@ from dataclasses import asdict, dataclass, field
 from typing import Any
 
 import numpy as np
+from scipy.stats import norm
 
 from edb.calgap import calibrators as C
-from edb.calgap.data import Predictions
+from edb.calgap.data import Predictions, detect_grid
 from edb.calibration.metrics import (
     CONF_DECIMALS,
     EPS,
     SelectiveCurve,
     brier,
-    nll,
     reliability_bins,
 )
+from edb.calibration.temperature import PROB_FLOOR
 
 GAP_SIZES = ((0.02, "small"), (0.05, "moderate"), (0.15, "large"))  # above: "very large"
+ASSURED_ALPHA = 0.05  # the assured rule misses its target with at most this probability
+ASSURED_CANDIDATES = 20  # cut points it may choose from (Bonferroni over these)
 
 
 @dataclass
@@ -76,10 +79,16 @@ def classwise_ece(P: np.ndarray, y: np.ndarray, n_bins: int = 15) -> float:
     return float(np.mean([ece(P[:, k], y == k, n_bins) for k in range(K)]))
 
 
+def gold_prob(d: Predictions) -> np.ndarray:
+    """Probability of the correct option, floored like the temperature fit (`PROB_FLOOR`) so
+    raw scores and every fix are compared under the same smoothing of exact zeros."""
+    return np.maximum(d.P[np.arange(d.n), d.gold], PROB_FLOOR)
+
+
 def item_loss(d: Predictions) -> np.ndarray:
     """Per-item proper loss used for model selection: NLL in full mode, else top-label."""
     if d.full:
-        return -np.log(np.clip(d.P[np.arange(d.n), d.gold], 1e-12, 1.0))
+        return -np.log(np.minimum(gold_prob(d), 1.0))
     return C.binary_logloss(d.conf, d.correct)
 
 
@@ -96,7 +105,7 @@ def metrics(d: Predictions, n_bins: int = 15) -> dict[str, float]:
         "aurc": SelectiveCurve(conf, correct).aurc(),
     }
     if d.full:
-        out["nll"] = nll(d.P, d.gold)
+        out["nll"] = float(item_loss(d).mean())
         out["brier"] = brier(d.P, d.gold)
         out["cw_ece"] = classwise_ece(d.P, d.gold, n_bins)
     return out
@@ -142,7 +151,8 @@ def ece_null(d: Predictions, n_bins: int, reps: int, rng: np.random.Generator) -
 
 
 def temperature_estimate(d: Predictions, boot: np.ndarray, folds) -> dict[str, Any]:
-    """Fitted temperature with a bootstrap CI and per-fold values. T > 1 = overconfident."""
+    """Fitted temperature with a bootstrap CI and per-fold values. In full mode T > 1 means
+    overconfident; on top-label confidences (`top_temp`) T > 1 only pulls them toward 0.5."""
     method = "temperature" if d.full else "top_temp"
     T = C.make(method).fit(d).params["T"]
     Ts = np.array([C.make(method).fit(d.subset(s)).params["T"] for s in boot])
@@ -227,23 +237,58 @@ def decision_bias(oof: dict[str, Predictions], best: str, recommended: str,
     if dl[1] >= 0:
         return None
     changed = oof[best].pred != oof[recommended].pred
+    da_ci = _ci(da)
     return {"method": best, "loss_gain_ci": dl,
             "accuracy": float(a_best.mean()), "accuracy_recommended": float(a_rec.mean()),
-            "accuracy_gain": float(a_best.mean() - a_rec.mean()), "accuracy_gain_ci": _ci(da),
+            "accuracy_gain": float(a_best.mean() - a_rec.mean()), "accuracy_gain_ci": da_ci,
+            "accuracy_gain_significant": bool(da_ci[0] > 0),
             "changed_decisions": int(changed.sum())}
 
 
+def bias_text(bias: dict[str, Any]) -> str:
+    """One sentence on a detected decision bias, claiming an accuracy gain only if significant."""
+    acc = f"{bias['accuracy_recommended']:.3f} to {bias['accuracy']:.3f}"
+    if bias.get("accuracy_gain_significant"):
+        return (f"`{bias['method']}` re-learns the decision from your labels and raises "
+                f"accuracy from {acc} out of fold")
+    lo, hi = bias["accuracy_gain_ci"]
+    return (f"`{bias['method']}` re-learns the decision from your labels and fits them better "
+            f"(lower NLL out of fold); accuracy moves from {acc}, a change that is not "
+            f"significant (95% CI {lo:+.3f} to {hi:+.3f})")
+
+
 # -------------------------------------------------------------------------- thresholds
+def accept_mask(conf: np.ndarray, threshold: float) -> np.ndarray:
+    """Automate when confidence >= threshold, both rounded the same way everywhere, so fitted
+    thresholds, reported coverage and deployed routing agree on ties and plateaus."""
+    return (np.round(np.asarray(conf, dtype=float), CONF_DECIMALS)
+            >= np.round(float(threshold), CONF_DECIMALS))
+
+
+def _candidate_levels(ends: np.ndarray, min_accept: int, m: int) -> np.ndarray:
+    """Up to `m` cut points spread evenly in accepted count, chosen from the confidences
+    alone (never the labels), so a simultaneous bound over them is valid."""
+    eligible = np.flatnonzero(ends >= min_accept)
+    if not len(eligible):
+        return eligible
+    counts = np.linspace(ends[eligible[0]], ends[-1], m)
+    idx = np.searchsorted(ends, counts - 1e-9, side="left")
+    return np.unique(np.clip(idx, eligible[0], len(ends) - 1))
+
+
 def pick_threshold(conf: np.ndarray, correct: np.ndarray, target: float,
                    min_accept: int = 10, assured: bool = False) -> dict[str, float] | None:
     """Lowest threshold (largest coverage) whose accepted set has accuracy >= target.
 
-    `assured`: require the 95% Wilson lower bound of that accuracy to be >= target instead of
-    the point estimate. Automates less, but holds on new data from the same distribution,
-    where the point rule falls short about half the time.
+    `assured`: instead of the point estimate, require a lower confidence bound on that
+    accuracy to be >= target, holding simultaneously over every cut point considered so the
+    search itself cannot overstate it: at most `ASSURED_CANDIDATES` cut points, fixed from the
+    confidences alone, each tested with a Bonferroni-corrected one-sided Wilson bound. The
+    chosen cut then reaches the target on new data from the same distribution with
+    probability >= 1 - `ASSURED_ALPHA`; the point rule falls short about half the time.
 
     Tie-aware: items with equal confidence are accepted or rejected together, so only whole
-    confidence levels are candidate cut points.
+    confidence levels are candidate cut points. `accuracy_lb` is the plain 95% Wilson bound.
     """
     conf = np.round(np.asarray(conf, dtype=float), CONF_DECIMALS)
     order = np.argsort(-conf, kind="stable")
@@ -252,34 +297,46 @@ def pick_threshold(conf: np.ndarray, correct: np.ndarray, target: float,
     ends = np.append(starts[1:], len(c))
     cum_k = np.cumsum(k)[ends - 1]
     acc = cum_k / ends
-    score = wilson_lb_array(cum_k, ends) if assured else acc
-    ok = np.flatnonzero((score >= target - 1e-12) & (ends >= min_accept))
+    extra: dict[str, float] = {}
+    if assured:
+        cand = _candidate_levels(ends, min_accept, ASSURED_CANDIDATES)
+        if not len(cand):
+            return None
+        z = float(norm.ppf(1 - ASSURED_ALPHA / len(cand)))
+        lb = wilson_lb_array(cum_k[cand], ends[cand], z)
+        ok = cand[lb >= target - 1e-12]
+        extra = {"candidates": int(len(cand)), "z": z}
+    else:
+        ok = np.flatnonzero((acc >= target - 1e-12) & (ends >= min_accept))
     if not len(ok):
         return None
     g = ok[-1]
     return {"threshold": float(-levels[g]), "accepted": int(ends[g]),
             "coverage": float(ends[g] / len(c)), "accuracy": float(acc[g]),
-            "accuracy_lb": float(wilson_lb_array(cum_k[g], ends[g]))}
+            "accuracy_lb": float(wilson_lb_array(cum_k[g], ends[g])), **extra}
 
 
 def policy(conf: np.ndarray, correct: np.ndarray, threshold: float | None) -> dict[str, Any]:
     if threshold is None:
         return {"coverage": 0.0, "accepted": 0, "accuracy": None, "accuracy_lb": None}
-    accept = np.round(conf, CONF_DECIMALS) >= np.round(threshold, CONF_DECIMALS)
+    accept = accept_mask(conf, threshold)
     k, n = float(correct[accept].sum()), int(accept.sum())
     return {"coverage": float(accept.mean()), "accepted": n,
             "accuracy": k / n if n else None, "accuracy_lb": wilson_lb(k, n)}
 
 
 def threshold_tables(d: Predictions, fixed: Predictions, fix_name: str, cal: C.Calibrator,
-                     cfg: DiagnoseConfig, folds) -> dict[str, Any]:
+                     cfg: DiagnoseConfig, folds, deployed: bool = True) -> dict[str, Any]:
     """Two ways to set an automate-or-escalate threshold.
 
     nominal: accept when confidence >= t, read literally. Shows what "p >= 0.9" really buys
         with raw vs (cross-fitted) calibrated confidence.
-    targets: pick the cut point empirically so accepted accuracy >= A (point rule) or so its
-        95% lower bound >= A (assured rule). Selected on training folds and scored on the
-        held-out fold (honest), then re-selected on all data to deploy.
+    targets: pick the cut point empirically so accepted accuracy >= A (point rule) or so a
+        lower bound that accounts for the search is >= A (assured rule). Selected on training
+        folds and scored on the held-out fold (honest), then re-selected on all data to deploy.
+
+    `deployed`: `fix_name` is the recommended calibrator (not just the best fix shown), so the
+    raw cut can also be quoted on its calibrated scale when the map preserves the accepted set.
     """
     correct = d.correct
     nominal = [{"t": t, "raw": policy(d.conf, correct, t),
@@ -292,11 +349,11 @@ def threshold_tables(d: Predictions, fixed: Predictions, fix_name: str, cal: C.C
             pick = pick_threshold(d.conf[tr], correct[tr], A, cfg.min_accept, assured)
             fold_thr.append(None if pick is None else pick["threshold"])
             if pick is not None:
-                accept = np.round(d.conf[te], CONF_DECIMALS) >= pick["threshold"]
+                accept = accept_mask(d.conf[te], pick["threshold"])
                 acc_k += correct[te][accept].sum()
                 acc_n += accept.sum()
         deploy = pick_threshold(d.conf, correct, A, cfg.min_accept, assured)
-        if deploy is not None and cal.top_label:
+        if deploy is not None and deployed and cal.top_label and cal.strictly_monotone:
             deploy["calibrated_value"] = float(cal.map_conf(deploy["threshold"]))
         return {"fold_thresholds": fold_thr,
                 "held_out": {"coverage": acc_n / d.n, "accepted": int(acc_n),
@@ -341,9 +398,15 @@ def verdict(raw: dict, ci: dict, temp: dict, null: dict, rec: str,
             bias: dict | None = None) -> dict[str, Any]:
     lo, hi = temp["ci"]
     oc_lo, oc_hi = ci["overconfidence"]
-    if lo > 1 or oc_lo > 0:
+    if temp["method"] == "top_temp":
+        # on the top-label logit T > 1 pulls confidence toward 0.5, which lowers it only
+        # above 0.5, so only the signed gap gives the direction
+        over, under = oc_lo > 0, oc_hi < 0
+    else:  # full-distribution T > 1 always lowers the top probability
+        over, under = lo > 1 or oc_lo > 0, hi < 1 or oc_hi < 0
+    if over:
         direction = "overconfident"
-    elif hi < 1 or oc_hi < 0:
+    elif under:
         direction = "underconfident"
     else:
         direction = "no significant direction"
@@ -362,29 +425,23 @@ def verdict(raw: dict, ci: dict, temp: dict, null: dict, rec: str,
     text = (f"{direction}; {size} gap (ECE {e:.3f}"
             + (", within finite-sample noise" if within_noise else "") + f"); {action}")
     if bias:
-        text += (f". Decision bias detected: `{bias['method']}` re-learns the decision from "
-                 f"your labels and raises accuracy from {bias['accuracy_recommended']:.3f} to "
-                 f"{bias['accuracy']:.3f} out of fold")
+        text += f". Decision bias detected: {bias_text(bias)}"
     return {"direction": direction, "size": size, "ece_within_noise": bool(within_noise),
             "action": action, "decision_bias": bias is not None, "text": text}
 
 
-def rounding(d: Predictions) -> dict[str, Any] | None:
-    """Exact zeros and a coarse grid in full-mode probabilities (an API that rounds them)."""
+def rounding(d: Predictions, info: dict | None = None) -> dict[str, Any] | None:
+    """Exact zeros and a coarse grid in full-mode probabilities (an API that rounds them).
+
+    The grid is read from the probabilities as loaded (`info["prob_grid"]`) when available,
+    since renormalising rounded values can move them off the grid.
+    """
     if not d.full:
         return None
     P = d.P
-    inner = P[(P > 0) & (P < 1)]
-    grid = None
-    if inner.size >= 50:
-        for dec in (1, 2):
-            x = inner * 10**dec
-            if np.mean(np.abs(x - np.round(x)) < 1e-6) >= 0.99:
-                grid = 10.0**-dec
-                break
-    p_gold = P[np.arange(d.n), d.gold]
-    item_nll = -np.log(np.clip(p_gold, EPS, 1.0))
-    gold_zero = p_gold == 0
+    grid = info["prob_grid"] if info and "prob_grid" in info else detect_grid(P)
+    item_nll = -np.log(np.minimum(gold_prob(d), 1.0))
+    gold_zero = P[np.arange(d.n), d.gold] == 0
     return {"zero_share": float(np.mean(P == 0)), "grid": grid,
             "gold_zero": int(gold_zero.sum()), "gold_zero_share": float(gold_zero.mean()),
             "gold_zero_nll_share": float(item_nll[gold_zero].sum() / max(item_nll.sum(), EPS))}
@@ -415,7 +472,7 @@ def rounding_warning(r: dict[str, Any] | None) -> str | None:
 
 def warnings_for(d: Predictions, info: dict | None) -> list[str]:
     out = []
-    w = rounding_warning(rounding(d))
+    w = rounding_warning(rounding(d, info))
     if w:
         out.append(w)
     errors = int((~d.correct).sum())
@@ -467,7 +524,8 @@ def diagnose(d: Predictions, cfg: DiagnoseConfig | None = None,
         "fix_shown": fix_name,
         "calibrator": {"method": rec, "describe": calibrator.describe(),
                        "params": calibrator.to_dict()["params"]},
-        "thresholds": threshold_tables(d, fixed, fix_name, fix_cal, cfg, folds),
+        "thresholds": threshold_tables(d, fixed, fix_name, fix_cal, cfg, folds,
+                                       deployed=fix_name == rec),
         "per_class": per_class(d, fixed) if d.K > 2 else [],
         "reliability": {"raw": reliability_bins(np.round(d.conf, CONF_DECIMALS), d.correct,
                                                 cfg.n_bins),

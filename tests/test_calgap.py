@@ -4,9 +4,11 @@ import asyncio
 import json
 
 import numpy as np
+import pytest
 
 from edb.calgap import calibrators as C
 from edb.calgap.cli import main as cli_main
+from edb.calgap.collect import build_request as collect_request
 from edb.calgap.collect import collect
 from edb.calgap.data import Predictions, load_predictions, parse_rows
 from edb.calgap.diagnose import (
@@ -70,6 +72,35 @@ def test_gold_file_join_and_where_filter(tmp_path):
     assert data.correct.tolist() == [True, False]
 
 
+def test_incomplete_rows_stay_top_label_and_bad_probabilities_raise():
+    for probs in ({"a": 0.8}, {"a": 0.9995}):  # the gold option is missing from the row
+        data, _ = parse_rows([{"id": 1, "probabilities": probs, "gold": "b"}])
+        assert data.mode == "top-label" and np.isclose(data.conf[0], probs["a"])
+    for bad in ({"a": -0.1, "b": 1.1}, {"a": float("nan"), "b": 0.5}, {"a": 0.0, "b": 0.0},
+                {"a": "high", "b": 0.1}):
+        with pytest.raises(ValueError, match="row '1'"):
+            parse_rows([{"id": 1, "probabilities": bad, "gold": "a"}])
+    with pytest.raises(ValueError, match="not in the label set"):
+        parse_rows([{"id": 1, "probabilities": {"a": 0.6, "c": 0.4}, "gold": "a"}],
+                   labels=["a", "b"])
+
+
+def test_stored_decision_is_kept_even_when_not_the_argmax():
+    rows = [{"id": 1, "probabilities": {"a": 0.6, "b": 0.4}, "pred": "b", "gold": "b"}]
+    data, _ = parse_rows(rows)
+    assert data.mode == "full" and data.labels[data.pred[0]] == "b"
+    assert np.isclose(data.conf[0], 0.4) and data.correct.tolist() == [True]
+
+
+def test_raw_rounding_grid_is_detected_before_normalisation():
+    rows = [{"id": i, "probabilities": {"a": 0.33, "b": 0.33, "c": 0.33}, "gold": "a"}
+            for i in range(20)]
+    data, info = parse_rows(rows, labels=["a", "b", "c"])  # explicit catalogue: normalised
+    assert data.mode == "full" and np.isclose(data.conf[0], 1 / 3)
+    assert info["prob_grid"] == 0.01
+    assert any("0.01 grid" in w for w in warnings_for(data, info))
+
+
 def test_with_conf_keeps_decision_and_relative_odds():
     d = Predictions.from_probs(np.array([[0.6, 0.3, 0.1], [0.2, 0.5, 0.3]]))
     out = d.with_conf(np.array([0.4, 0.9]))
@@ -125,13 +156,22 @@ def test_pick_threshold_never_splits_tied_confidences():
     assert pick["threshold"] == 0.95 and pick["accepted"] == 1
 
 
-def test_pick_threshold_assured_requires_lower_bound_above_target():
-    conf = np.linspace(1.0, 0.0, 2000, endpoint=False)
-    correct = np.random.default_rng(0).random(2000) < conf
+def test_pick_threshold_assured_corrects_for_the_search():
+    conf = np.linspace(1.0, 0.0, 20000, endpoint=False)
+    correct = np.random.default_rng(0).random(20000) < conf
     point = pick_threshold(conf, correct, target=0.9)
     sure = pick_threshold(conf, correct, target=0.9, assured=True)
     assert point["accuracy"] >= 0.9 and point["accuracy_lb"] < 0.9
+    assert sure["candidates"] <= 20 and sure["z"] > 1.96
+    # stricter than a pointwise 95% bound, so stricter than the old rule too
     assert sure["accuracy_lb"] >= 0.9 and sure["threshold"] > point["threshold"]
+
+
+def test_bounded_inverse_never_returns_an_unreachable_cut():
+    flat = C.make("top_temp", T=10.0)  # map_conf(1) stays well below 0.9
+    assert flat.map_conf(1.0) < 0.9 and flat.inverse(0.9) is None
+    platt = C.make("platt", a=0.1, b=0.0)  # squeezed into about [0.2, 0.8]
+    assert platt.inverse(0.9) is None and platt.inverse(0.1) == 0.0
 
 
 # ------------------------------------------------------------------------- diagnose
@@ -216,6 +256,25 @@ def test_collector_resumes_retries_errors_and_dedupes(tmp_path):
     assert data.n == 6 and data.mode == "full"
 
 
+def test_collector_recollects_changed_requests_and_survives_a_torn_tail(tmp_path):
+    rows = [{"id": f"r{i}", "text": f"item {i} yes", "options": '["yes", "no"]'}
+            for i in range(3)]  # options as a CSV cell holds them: JSON text
+    out = tmp_path / "pred.jsonl"
+    client = FakeClient(fail_once=set())
+    asyncio.run(collect(rows, client, out, instructions="Pick one.", target="model-a"))
+    with out.open("a", encoding="utf-8") as f:
+        f.write('{"id": "r0", "pred"')  # a crash mid-write
+    again = asyncio.run(collect(rows, client, out, instructions="Pick one.", target="model-b"))
+    assert again["submitted"] == again["changed"] == 3 and len(client.calls) == 6
+    lines = [json.loads(x) for x in out.read_text(encoding="utf-8").splitlines()]
+    assert len(lines) == 3 and {r["probe_target"] for r in lines} == {"model-b"}
+    # the probed deployment is metadata, never mistaken for a gold label
+    data, _ = load_predictions(out, require_gold=False)
+    assert data.n == 3 and not data.labelled
+    with pytest.raises(ValueError, match="non-empty list"):
+        collect_request({"id": "x", "text": "t", "options": "yes,no"}, None, "Pick one.")
+
+
 # ------------------------------------------------------------------------------- CLI
 def test_cli_fit_then_apply(tmp_path, capsys):
     d = synth(n=800, T=2.0)
@@ -238,3 +297,48 @@ def test_cli_fit_then_apply(tmp_path, capsys):
     assert all(r["decision"] in ("automate", "escalate") for r in applied)
     assert all(abs(sum(r["probabilities"].values()) - 1) < 1e-9 for r in applied)
     assert np.mean([r["confidence"] for r in applied]) < np.mean(d.conf)
+
+
+def test_cli_apply_escalates_everything_when_the_target_was_unreachable(tmp_path, capsys):
+    d = synth(n=400, K=5, T=0.5, seed=4)
+    rows = [{"id": i, "probabilities": dict(zip(d.labels, map(float, d.P[i]), strict=True)),
+             "gold": d.labels[d.gold[i]]} for i in range(d.n)]
+    write_jsonl(tmp_path / "labelled.jsonl", rows)
+    cal_path, out = tmp_path / "cal.json", tmp_path / "applied.jsonl"
+    # even 400/400 correct cannot give a 99.9% lower bound, so the target is out of reach
+    assert cli_main(["fit", str(tmp_path / "labelled.jsonl"), "--method", "temperature",
+                     "--target", "0.999", "--assured", "--out", str(cal_path)]) == 0
+    spec = json.loads(cal_path.read_text(encoding="utf-8"))
+    assert spec["threshold"]["reachable"] is False and spec["threshold"]["threshold"] is None
+    assert cli_main(["apply", str(tmp_path / "labelled.jsonl"), "--calibrator", str(cal_path),
+                     "--out", str(out)]) == 0
+    assert "every item is escalated" in capsys.readouterr().err
+    applied = [json.loads(x) for x in out.read_text(encoding="utf-8").splitlines()]
+    assert {r["decision"] for r in applied} == {"escalate"}
+    # an explicit raw-scale cut overrides it and routes on the model's own confidence
+    assert cli_main(["apply", str(tmp_path / "labelled.jsonl"), "--calibrator", str(cal_path),
+                     "--raw-threshold", "0.5", "--out", str(out)]) == 0
+    applied = [json.loads(x) for x in out.read_text(encoding="utf-8").splitlines()]
+    assert all((r["decision"] == "automate") == (round(r["raw_confidence"], 4) >= 0.5)
+               for r in applied)
+
+
+def test_cli_apply_restores_top_label_mode_and_unseen_labels(tmp_path):
+    d = synth(n=600, K=4, T=2.0, seed=5)
+    rows = [{"id": i, "probabilities": dict(zip(d.labels, map(float, d.P[i]), strict=True)),
+             "gold": d.labels[d.gold[i]]} for i in range(d.n)]
+    write_jsonl(tmp_path / "labelled.jsonl", rows)
+    cal_path = tmp_path / "cal.json"
+    assert cli_main(["fit", str(tmp_path / "labelled.jsonl"), "--top-label",
+                     "--method", "top_temp", "--out", str(cal_path)]) == 0
+    cal = C.from_dict(json.loads(cal_path.read_text(encoding="utf-8")))
+    assert cal.input_mode == "top-label"
+    new = [{"id": "n1", "probabilities": {"c0": 0.7, "c1": 0.1, "c2": 0.1, "c3": 0.05,
+                                          "c9": 0.05}}]
+    write_jsonl(tmp_path / "new.jsonl", new)
+    out = tmp_path / "applied.jsonl"
+    assert cli_main(["apply", str(tmp_path / "new.jsonl"), "--calibrator", str(cal_path),
+                     "--out", str(out)]) == 0
+    (row,) = [json.loads(x) for x in out.read_text(encoding="utf-8").splitlines()]
+    assert row["pred"] == "c0" and "probabilities" not in row
+    assert np.isclose(row["confidence"], cal.map_conf(0.7))

@@ -59,10 +59,16 @@ def render(s: dict[str, Any], title: str, plots: dict[str, str] | None = None,
                 f"| Classwise ECE | {_f(raw['cw_ece'])} | |"]
     t_name = "Temperature" if temp["method"] == "temperature" else "Top-label temperature"
     folds = ", ".join(f"{t:.2f}" for t in temp["folds"])
+    if temp["method"] == "temperature":
+        t_note = ("T > 1 means the model is overconfident (probabilities need softening); "
+                  "T < 1 underconfident.")
+    else:
+        t_note = ("On the decision's confidence T > 1 pulls it toward 0.5 and T < 1 pushes it "
+                  "away, which lowers or raises it depending on which side of 0.5 it sits, "
+                  "so the direction comes from the overconfidence row, not from T.")
     out += [f"| {t_name} T (fitted on all items) | {_f(temp['T'], 2)} | "
             f"{_ci(temp['ci'], 2)} |", "",
-            f"T > 1 means the model is overconfident (probabilities need softening); T < 1 "
-            f"underconfident. Per-fold T (each fitted on {s['config']['folds'] - 1}/"
+            f"{t_note} Per-fold T (each fitted on {s['config']['folds'] - 1}/"
             f"{s['config']['folds']} of the items): {folds}.", ""]
 
     rows = s["methods"]
@@ -99,11 +105,18 @@ def render(s: dict[str, Any], title: str, plots: dict[str, str] | None = None,
             f"`{s['recommended']}`, fitted on all items → {s['calibrator']['describe']}."]
     bias = s.get("decision_bias")
     if bias:
+        if bias.get("accuracy_gain_significant"):
+            effect = (f"raises accuracy {bias['accuracy_recommended']:.3f} → "
+                      f"{bias['accuracy']:.3f} (Δ {_ci(bias['accuracy_gain_ci'], signed=True)})")
+        else:
+            effect = (f"fits your labels significantly better (lower {loss_name}), while "
+                      f"accuracy moves {bias['accuracy_recommended']:.3f} → "
+                      f"{bias['accuracy']:.3f}, not a significant change "
+                      f"(Δ {_ci(bias['accuracy_gain_ci'], signed=True)})")
         out += ["", "> [!IMPORTANT]",
                 f"> **Decision bias detected.** `{bias['method']}` changes "
-                f"{bias['changed_decisions']} of {s['n']} decisions and raises accuracy "
-                f"{bias['accuracy_recommended']:.3f} → {bias['accuracy']:.3f} "
-                f"(Δ {_ci(bias['accuracy_gain_ci'], signed=True)}) out of fold. The model's "
+                f"{bias['changed_decisions']} of {s['n']} decisions and {effect} out of fold. "
+                "The model's "
                 "probabilities carry a systematic option bias that your labels can correct "
                 "(e.g. one option is over-predicted, see §4). That re-learns the decision, which "
                 "is more than calibration, so it is not recommended by default. Either re-run "
@@ -124,12 +137,17 @@ def render(s: dict[str, Any], title: str, plots: dict[str, str] | None = None,
         out.append(f"| {row['t']:.2f} | {_policy(row['raw'])} | {_policy(row['calibrated'])} |")
     out += ["", "### Threshold for a target accuracy", "",
             "Cut point chosen empirically on raw confidence so the automated items reach the "
-            "target. *Point* requires the observed accuracy ≥ target; *assured* requires its "
-            "95% Wilson lower bound ≥ target (automates less, but the point rule falls short "
-            "on new data about half the time). Chosen on training folds and scored on the "
+            "target. *Point* requires the observed accuracy ≥ target; *assured* requires a "
+            "one-sided 95% lower bound ≥ target that holds across the up to 20 cut points it "
+            "searches (Bonferroni-corrected Wilson), so the chosen cut point misses the target "
+            "on new data at most 5% of the time; the point rule falls short about half the "
+            "time. Chosen on training folds and scored on the "
             "held-out fold (honest estimate), then re-chosen on all items for deployment. An "
             "empirically chosen cut point does not need calibration: monotone fixes only "
-            "relabel it.", "",
+            "relabel it. Deploy thresholds are on the **raw** confidence scale "
+            "(`apply --raw-threshold`); the value in brackets is the same cut on the "
+            "recommended calibrator's scale, shown only when that map keeps the accepted set "
+            "unchanged.", "",
             "| Target | Rule | Held-out: automated / accuracy (LB) | Deploy: raw threshold | "
             "Deploy: in-sample automated / accuracy | Calibrated cut-off ≥ target, held out |",
             "|---|---|---|---|---|---|"]
@@ -168,8 +186,13 @@ def render(s: dict[str, Any], title: str, plots: dict[str, str] | None = None,
 
     cal = calibrator_path or "calibrator.json"
     out += ["## 6. Next steps", "",
-            f"- The recommended calibrator is saved as `{cal}`. Apply it to new predictions:",
-            f"  `python -m edb.calgap apply new_predictions.jsonl --calibrator {cal} "
+            f"- The recommended calibrator is saved as `{cal}`. Apply it to new predictions "
+            "and route on one of two scales:",
+            f"  - raw confidence, with a deploy threshold from §3 (what was evaluated there): "
+            f"`python -m edb.calgap apply new_predictions.jsonl --calibrator {cal} "
+            f"--raw-threshold <raw cut> --out calibrated.jsonl`",
+            f"  - calibrated confidence, with a literal cut-off t: "
+            f"`python -m edb.calgap apply new_predictions.jsonl --calibrator {cal} "
             f"--threshold <t> --out calibrated.jsonl`",
             "- Re-run `diagnose` on a fresh labelled sample periodically, and whenever the "
             "prompt, option set, model version or input mix changes.",

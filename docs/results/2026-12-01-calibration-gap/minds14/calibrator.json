@@ -19,5 +19,6 @@
     "pay_bill"
   ],
   "n_fit": 210,
-  "mode": "top-label"
+  "mode": "top-label",
+  "input_mode": "full"
 }

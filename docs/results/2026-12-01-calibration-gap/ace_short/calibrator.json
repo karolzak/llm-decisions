@@ -10,5 +10,6 @@
     "Not-Applicable"
   ],
   "n_fit": 720,
-  "mode": "full"
+  "mode": "full",
+  "input_mode": "full"
 }

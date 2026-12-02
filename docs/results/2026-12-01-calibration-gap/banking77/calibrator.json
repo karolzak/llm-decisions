@@ -82,5 +82,6 @@
     "wrong_exchange_rate_for_cash_withdrawal"
   ],
   "n_fit": 2000,
-  "mode": "top-label"
+  "mode": "top-label",
+  "input_mode": "top-label"
 }

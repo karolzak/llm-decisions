@@ -48,11 +48,12 @@ def _labels(args: argparse.Namespace) -> list[str] | None:
 
 
 def _load(args: argparse.Namespace, require_gold: bool = True,
-          labels: list[str] | None = None) -> tuple[Predictions, dict]:
+          labels: list[str] | None = None, extend_labels: bool = False,
+          top_label: bool = False) -> tuple[Predictions, dict]:
     data, info = load_predictions(
         args.predictions, gold_file=args.gold_file, where=args.where or (),
-        labels=labels or _labels(args), top_label=args.top_label,
-        require_gold=require_gold, id_key=args.id_key)
+        labels=labels or _labels(args), top_label=args.top_label or top_label,
+        require_gold=require_gold, id_key=args.id_key, extend_labels=extend_labels)
     print(f"loaded {data.n} items, K={data.K}, {data.mode} mode"
           + (f", accuracy {data.correct.mean():.3f}" if data.labelled else ""), file=sys.stderr)
     return data, info
@@ -153,8 +154,10 @@ def cmd_fit(args: argparse.Namespace) -> int:
         fitted = cal.transform(data)
         pick = pick_threshold(fitted.conf, fitted.correct, args.target, args.min_accept,
                               assured=args.assured)
-        payload["threshold"] = None if pick is None else {
-            "target": args.target, **pick, "rule": "assured" if args.assured else "point",
+        # an unreachable target is stored explicitly so `apply` escalates everything
+        payload["threshold"] = {
+            "target": args.target, **(pick or {"threshold": None}),
+            "reachable": pick is not None, "rule": "assured" if args.assured else "point",
             "scale": "calibrated", "in_sample": True}
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -162,21 +165,47 @@ def cmd_fit(args: argparse.Namespace) -> int:
     print(f"{cal.describe()} -> {out}")
     if args.target:
         t = payload["threshold"]
-        print("threshold: not reachable" if t is None else
+        print("threshold: target not reachable; `apply` will escalate every item" if not
+              t["reachable"] else
               f"threshold {t['threshold']:.4f} (calibrated): {t['coverage']:.1%} automated at "
               f"{t['accuracy']:.1%} accuracy, in sample")
     return 0
 
 
+def _routing(args: argparse.Namespace, spec: dict[str, Any]
+             ) -> tuple[float | None, str, bool]:
+    """(threshold, scale, unreachable) from the flags, else from the saved calibrator."""
+    if args.raw_threshold is not None:
+        return args.raw_threshold, "raw", False
+    if args.threshold is not None:
+        return args.threshold, "calibrated", False
+    if "threshold" not in spec:
+        return None, "calibrated", False
+    stored = spec["threshold"] or {}  # null: written by an older version when unreachable
+    if stored.get("threshold") is None:
+        return None, stored.get("scale", "calibrated"), True
+    return float(stored["threshold"]), stored.get("scale", "calibrated"), False
+
+
 def cmd_apply(args: argparse.Namespace) -> int:
-    from edb.calgap.diagnose import metrics, policy
+    from edb.calgap.diagnose import accept_mask, metrics, wilson_lb
 
     spec = json.loads(Path(args.calibrator).read_text(encoding="utf-8"))
     cal = C.from_dict(spec)
-    data, _ = _load(args, require_gold=False, labels=cal.labels if cal.requires_full else None)
+    # load the data the way the calibrator was fitted: same option catalogue, same input mode
+    data, _ = _load(args, require_gold=False, labels=cal.labels,
+                    extend_labels=cal.top_label, top_label=cal.input_mode == "top-label")
     fixed = cal.transform(data)
-    stored = spec.get("threshold") or {}
-    threshold = args.threshold if args.threshold is not None else stored.get("threshold")
+    threshold, scale, unreachable = _routing(args, spec)
+    accept = None
+    if unreachable:
+        target = (spec.get("threshold") or {}).get("target")
+        print(f"warning: the saved threshold{f' for target {target:.0%}' if target else ''} "
+              "was not reachable on the fitting data, so every item is escalated; pass "
+              "--threshold or --raw-threshold to override", file=sys.stderr)
+        accept = np.zeros(data.n, dtype=bool)
+    elif threshold is not None:
+        accept = accept_mask(data.conf if scale == "raw" else fixed.conf, threshold)
     rows = []
     for i in range(data.n):
         row: dict[str, Any] = {"id": data.ids[i], "pred": data.labels[fixed.pred[i]],
@@ -186,8 +215,8 @@ def cmd_apply(args: argparse.Namespace) -> int:
             row["raw_pred"] = data.labels[data.pred[i]]
         if fixed.full:
             row["probabilities"] = dict(zip(data.labels, map(float, fixed.P[i]), strict=True))
-        if threshold is not None:
-            row["decision"] = "automate" if fixed.conf[i] >= threshold else "escalate"
+        if accept is not None:
+            row["decision"] = "automate" if accept[i] else "escalate"
         if data.labelled:
             row["gold"] = data.labels[data.gold[i]]
         rows.append(row)
@@ -195,19 +224,19 @@ def cmd_apply(args: argparse.Namespace) -> int:
         Path(args.out).parent.mkdir(parents=True, exist_ok=True)
         Path(args.out).write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
         print(f"wrote {len(rows)} rows -> {args.out}")
-    if threshold is not None:
-        share = float(np.mean(fixed.conf >= threshold))
-        print(f"threshold {threshold:.4f}: {share:.1%} automated")
+    if accept is not None:
+        cut = "not reachable" if unreachable else f"{threshold:.4f} ({scale})"
+        print(f"threshold {cut}: {accept.mean():.1%} automated")
     if data.labelled:
         before, after = metrics(data), metrics(fixed)
         print("monitoring check (labelled input):")
         for key in ("accuracy", "mean_conf", "ece", "nll", "logloss_top"):
             if key in before and key in after:
                 print(f"  {key:12s} raw {before[key]:.4f} -> calibrated {after[key]:.4f}")
-        if threshold is not None:
-            p = policy(fixed.conf, fixed.correct, threshold)
-            acc = "–" if p["accuracy"] is None else f"{p['accuracy']:.1%}"
-            print(f"  automated accuracy {acc} on {p['accepted']} items")
+        if accept is not None:
+            k, n = float(fixed.correct[accept].sum()), int(accept.sum())
+            acc = "–" if not n else f"{k / n:.1%} (95% LB {wilson_lb(k, n):.1%})"
+            print(f"  automated accuracy {acc} on {n} items")
     return 0
 
 
@@ -243,15 +272,21 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--method", default="auto", choices=["auto", *C.METHODS])
     p.add_argument("--target", type=float, help="also store a threshold reaching this accuracy")
     p.add_argument("--assured", action="store_true",
-                   help="pick the threshold so the 95%% lower bound of accuracy >= target")
+                   help="pick the threshold so a 95%% lower bound on accuracy, corrected for "
+                   "the cut points searched, is >= target")
     p.add_argument("--out", default="calibrator.json")
     p.set_defaults(func=cmd_fit)
 
     p = sub.add_parser("apply", help="calibrate predictions with a saved calibrator")
     _add_input(p)
     p.add_argument("--calibrator", required=True)
-    p.add_argument("--threshold", type=float,
-                   help="automate when calibrated confidence >= this (default: stored one)")
+    scale = p.add_mutually_exclusive_group()
+    scale.add_argument("--threshold", type=float,
+                       help="automate when calibrated confidence >= this (default: the one "
+                       "stored by `fit --target`)")
+    scale.add_argument("--raw-threshold", type=float,
+                       help="automate when the model's raw confidence >= this, e.g. a deploy "
+                       "threshold from the diagnose report")
     p.add_argument("--out", help="write calibrated JSONL here")
     p.set_defaults(func=cmd_apply)
 

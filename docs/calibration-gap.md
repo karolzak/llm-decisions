@@ -46,9 +46,9 @@ uv run python -m edb.calgap collect my_items.jsonl --target decision-1 `
 uv run python -m edb.calgap diagnose artifacts/calgap/my_preds.jsonl --targets 0.9,0.95 `
     --out artifacts/calgap/my_task
 
-# 3. calibrate new predictions and route them
+# 3. calibrate new predictions and route them on the report's deploy threshold (raw confidence)
 uv run python -m edb.calgap apply new_preds.jsonl `
-    --calibrator artifacts/calgap/my_task/calibrator.json --threshold 0.93 --out routed.jsonl
+    --calibrator artifacts/calgap/my_task/calibrator.json --raw-threshold 0.93 --out routed.jsonl
 ```
 
 `diagnose` prints a one-line verdict, for example
@@ -99,11 +99,17 @@ gzipped. Fields:
 CSV: one `p:<option>` column per option (`id,gold,p:low,p:medium,p:high`), or `pred` +
 `confidence` columns.
 
-- **Full mode** (every row has a probability for every option): all methods apply, including
-  the class-wise checks.
-- **Top-label mode** (only the decision and its probability, or `--top-label`): the gap and
-  the automate-or-escalate thresholds are still measured; fixes are limited to the ones that
-  rescale a single confidence (top-label temperature, Platt, histogram, isotonic).
+- **Full mode** (every row has a probability for every option, summing to 1 within 0.001):
+  all methods apply, including the class-wise checks. With `--labels-file`, rows that cover
+  every listed option are renormalised instead of checked.
+- **Top-label mode** (only the decision and its probability, rows missing an option or not
+  summing to 1, or `--top-label`): the gap and the automate-or-escalate thresholds are still
+  measured; fixes are limited to the ones that rescale a single confidence (top-label
+  temperature, Platt, histogram, isotonic). Partial rows are never renormalised into a
+  distribution they do not describe.
+- Probabilities must be numbers in [0, 1]; a row that breaks this, or whose probabilities are
+  all 0, is rejected with its id. A stored `pred` is kept as the decision even when another
+  option scores higher. With `--labels-file`, an option outside the list is an error.
 - Labels kept in another file: `--gold-file labels.jsonl` joins on `id`.
 - Several tasks in one file: `--where dataset=atis` (repeatable).
 - List-valued probabilities need the option order: `--labels-file options.yaml`.
@@ -134,7 +140,9 @@ top-label mode: for automate-or-escalate it works as well.
 > ([Azure OpenAI Decisions study](results/2026-12-01-azure-openai-decisions/README.md)).
 > Anything below about 0.005 comes back as exactly 0: 93% of the BANKING77 option probabilities
 > and 7–31% on ACE. On BANKING77, 5.6% of items give the correct option exactly 0, and those
-> items are 74% of the NLL. Temperature scaling on `log p` cannot rescue an exact zero, so a
+> items are 74% of the NLL (in that study, which floors at 1e-12; `diagnose` floors every
+> probability at 1e-6, as temperature scaling does, so raw and fitted NLL are compared on the
+> same terms). Temperature scaling on `log p` cannot rescue an exact zero, so a
 > full-distribution fit chases them. Fit on calibration, BANKING77 test ECE is 0.088 raw, 0.075
 > after temperature (T = 1.84), but 0.034 after top-label Platt and 0.028 after top-label
 > isotonic. For these APIs:
@@ -151,10 +159,13 @@ top-label mode: for automate-or-escalate it works as well.
 
 ### Collecting predictions
 
-`collect` sends each row to a decision API and writes the format above (resumable: re-running
-skips finished rows; `--retry-errors` re-tries failed ones). Input rows need `id`, `state` (or
-`text` / `input`) and `gold`; options and instructions are either per row (`options`,
-`instructions`) or shared (`--options-file`, `--instructions` / `--instructions-file`). Extra
+`collect` sends each row to a decision API and writes the format above, plus `probe_target`,
+`fingerprint`, `attempts` and `error` per row. It is resumable: re-running skips rows already
+collected with the same request and target, and re-collects rows whose input, options,
+instructions or `--target` changed (`--retry-errors` re-tries failed ones). Input rows need
+`id`, `state` (or `text` / `input`) and `gold`; options and instructions are either per row
+(`options` as a list, or JSON text in CSV; `instructions`) or shared (`--options-file`,
+`--instructions` / `--instructions-file`). Extra
 fields are copied through for `--where`. `--target` names a file in
 [configs/probe_targets](../configs/probe_targets) (`decision-1` by default); it reads the
 endpoint from `.env` and authenticates with Entra ID (`az login`), as described in
@@ -169,8 +180,10 @@ option descriptions alone moved the fitted temperature from 2.75 to 1.65.
 `calibrator.json`, `per_class.csv` and four plots.
 
 **1. The gap.** Accuracy, mean confidence, overconfidence (mean confidence − accuracy), ECE,
-NLL / Brier, and the fitted temperature T, each with a bootstrap 95% interval. T > 1 means
-overconfident (probabilities need softening), T < 1 underconfident. The row *ECE of a
+NLL / Brier, and the fitted temperature T, each with a bootstrap 95% interval. In full mode
+T > 1 means overconfident (probabilities need softening), T < 1 underconfident. In top-label
+mode T rescales the logit of the decision's confidence, so T > 1 pulls confidence toward 0.5
+(raising any below 0.5); the direction is then read from the overconfidence interval. The row *ECE of a
 perfectly calibrated model, same items* is the noise floor: ECE is positive even for a perfect
 model on a finite sample, so an ECE below its 95th percentile is not evidence of a gap.
 
@@ -182,9 +195,11 @@ top-label log loss otherwise) drives the choice because it is a proper scoring r
 shown alongside but depends on the binning.
 
 **Decision bias.** Vector and Dirichlet scaling learn a per-option correction and can change
-which option is chosen. They are reported but not recommended by default. When one of them is
-significantly better, the report raises *Decision bias detected*: the model systematically
-over- or under-predicts some options on your data, and your labels can correct that. On ACE,
+which option is chosen. They are reported but not recommended by default. When one of them
+fits significantly better (lower log loss, paired bootstrap), the report raises *Decision bias
+detected*: the model systematically over- or under-predicts some options on your data, and
+your labels can correct that. The report gives the accuracy change with its 95% interval and
+says the method raises accuracy only when that interval is above zero. On ACE,
 fitted on the calibration split, it raised test accuracy from 0.62 to 0.77–0.82 (label names
 only) and from 0.74 to 0.82–0.84 (with descriptions). That is re-learning the
 decision rather than calibrating it, so treat it as a signal to fix the instructions or option
@@ -197,10 +212,16 @@ descriptions first, or opt in with `--allow-decision-change`.
   51% of items at 74% accuracy).
 - *Threshold for a target accuracy*: the cut point on raw confidence chosen so the automated
   items reach the target, estimated out of fold. **Point** requires the observed accuracy ≥
-  target; **assured** requires its 95% lower bound ≥ target. The point rule falls short on new
-  data about half the time by construction; use the assured threshold when the target is a
-  hard requirement. An empirically chosen cut point does not need calibration (monotone fixes
-  only relabel it), so this is the most robust way to set a threshold.
+  target; **assured** requires a 95% lower bound ≥ target that holds over the whole search:
+  at most 20 candidate cut points, fixed from the confidences alone, each tested with a
+  Bonferroni-corrected one-sided Wilson bound. The point rule falls short on new data about
+  half the time by construction; use the assured threshold when the target is a hard
+  requirement. An empirically chosen cut point does not need calibration (monotone fixes
+  only relabel it), so this is the most robust way to set a threshold. The deploy threshold
+  is on **raw** confidence: route with `apply --raw-threshold <cut>`. The calibrated
+  equivalent is shown in brackets only when the recommended fix keeps exactly the same items
+  above the cut (no fix, `top_temp`, `platt`). Fit, report and `apply` all compare
+  confidences rounded to 4 decimals, so ties route the same way everywhere.
 
 **4. Gap by predicted option.** Precision vs mean confidence for each predicted option: shows
 which options carry the over- or underconfidence.
@@ -228,16 +249,26 @@ keep their relative odds. Restrict the candidates with `--methods temperature,pl
 ## Deploying a fix
 
 ```powershell
-# fit the recommended method on all labelled items (or force one with --method)
+# fit the recommended method on all labelled items, with the same input and selection flags
+# as the diagnose run (or name the recommended method with --method)
 uv run python -m edb.calgap fit preds.jsonl --method auto --target 0.95 --assured `
     --out calibrator.json
 # calibrate new predictions; each row gets confidence, raw_confidence and decision
 uv run python -m edb.calgap apply new_preds.jsonl --calibrator calibrator.json --out routed.jsonl
 ```
 
-`calibrator.json` is a small JSON file (method, parameters, option order and, with `--target`,
-the threshold on the calibrated scale). `apply` uses the stored threshold unless `--threshold`
-is given. When the input to `apply` is labelled, it also prints a monitoring check (accuracy,
+Pass `fit --method auto` every flag that shaped the diagnosis (`--top-label`, `--where`,
+`--gold-file`, `--labels-file`, `--methods`, `--allow-decision-change`). Without them it can
+pick a different method (temperature in full mode where a `--top-label` report picked
+isotonic) or fit different rows.
+
+`calibrator.json` is a small JSON file (method, parameters, option order, the input mode it
+was fitted in and, with `--target`, the threshold on the calibrated scale). `apply` loads new
+predictions the same way (same option list; top-label mode if it was fitted that way). It
+routes on the stored threshold unless given `--threshold` (calibrated scale) or
+`--raw-threshold` (raw confidence, as in the report's deploy table). If the target was not
+reachable, `fit` records that and `apply` warns and escalates every item until you pass a
+threshold. When the input to `apply` is labelled, it also prints a monitoring check (accuracy,
 ECE, log loss before and after, accuracy of automated items).
 
 From Python:

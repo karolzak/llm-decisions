@@ -7,6 +7,7 @@
     "K": 3,
     "mode": "full",
     "partial_rows": 0,
+    "prob_grid": null,
     "source": "configs/reference/ace__b1_decision1__short__calibration.jsonl.gz",
     "gold_file": null,
     "where": [],
@@ -392,6 +393,7 @@
       0.22638888888888897,
       0.3028125
     ],
+    "accuracy_gain_significant": true,
     "changed_decisions": 239
   },
   "fix_shown": "temperature",
@@ -506,25 +508,19 @@
         },
         "assured": {
           "fold_thresholds": [
-            0.995446,
-            0.99416,
-            0.9873499873,
-            0.994907,
-            0.99416
+            null,
+            null,
+            null,
+            null,
+            null
           ],
           "held_out": {
-            "coverage": 0.19722222222222222,
-            "accepted": 142,
-            "accuracy": 0.9225352112676056,
-            "accuracy_lb": 0.8666134827980981
+            "coverage": 0.0,
+            "accepted": 0,
+            "accuracy": null,
+            "accuracy_lb": null
           },
-          "deploy": {
-            "threshold": 0.99308,
-            "accepted": 143,
-            "coverage": 0.1986111111111111,
-            "accuracy": 0.951048951048951,
-            "accuracy_lb": 0.9024087816159931
-          }
+          "deploy": null
         },
         "nominal_calibrated": {
           "coverage": 0.006944444444444444,
@@ -559,23 +555,17 @@
           "fold_thresholds": [
             null,
             null,
-            0.9963999964,
+            null,
             null,
             null
           ],
           "held_out": {
-            "coverage": 0.022222222222222223,
-            "accepted": 16,
-            "accuracy": 0.9375,
-            "accuracy_lb": 0.7167073163197013
+            "coverage": 0.0,
+            "accepted": 0,
+            "accuracy": null,
+            "accuracy_lb": null
           },
-          "deploy": {
-            "threshold": 0.996821,
-            "accepted": 81,
-            "coverage": 0.1125,
-            "accuracy": 1.0,
-            "accuracy_lb": 0.954720325877871
-          }
+          "deploy": null
         },
         "nominal_calibrated": {
           "coverage": 0.0,

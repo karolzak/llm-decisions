@@ -58,9 +58,11 @@ Labels in another file: `--gold-file labels.jsonl` (joined on `id`). Several tas
       --out artifacts/calgap/preds.jsonl
   ```
 
-  `items.jsonl` rows: `id`, `state` (or `text`), `gold`, optional per-row `options` /
-  `instructions`; other fields are copied through. Re-running resumes; add `--retry-errors`
-  to redo failures. Check the printed `errors` count is 0.
+  `items.jsonl` rows: `id`, `state` (or `text`), `gold`, optional per-row `options` (a JSON
+  list; in CSV, JSON text) / `instructions`; other fields are copied through. Re-running
+  resumes, and re-collects rows whose request or `--target` changed (each record stores a
+  `fingerprint` and the `probe_target`); add `--retry-errors` to redo failures. Check the
+  printed `errors` count is 0.
 
 ## 3. Diagnose
 
@@ -79,16 +81,22 @@ Read `artifacts/calgap/<task>/report.md` and relay, in plain language:
    - *recalibrate with X* → the gap is real and X removes it out of fold.
    - *no fix reliably beats the raw probabilities … label more items* → the gap is beyond
      noise but too small to fix at this n. Keep raw scores, set thresholds empirically.
-2. **§1**: overconfidence and T with intervals. T > 1 overconfident: reading `p ≥ 0.9`
-   literally automates too much. T < 1 underconfident: literal thresholds are conservative
-   (automate less than they could).
-3. **Decision bias callout** (if present): vector/Dirichlet scaling changes decisions and
-   raises accuracy, meaning the model systematically favours some options on this data. Point
-   to §4 (gap by predicted option) and suggest fixing the instructions / option descriptions
-   before opting in with `--allow-decision-change`. Do not opt in silently.
+2. **§1**: overconfidence and T with intervals. In full mode, T > 1 overconfident: reading
+   `p ≥ 0.9` literally automates too much. T < 1 underconfident: literal thresholds are
+   conservative (automate less than they could). In top-label mode T rescales the logit of
+   the decision's confidence (T > 1 pulls it toward 0.5), so take the direction from the
+   overconfidence interval, as the verdict does.
+3. **Decision bias callout** (if present): vector/Dirichlet scaling changes decisions and fits
+   the labels significantly better (lower log loss), meaning the model systematically favours
+   some options on this data. Say it raises accuracy only if the report calls the accuracy
+   gain significant; otherwise quote the accuracy change and its interval. Point to §4 (gap by
+   predicted option) and suggest fixing the instructions / option descriptions before opting
+   in with `--allow-decision-change`. Do not opt in silently.
 4. **§3 thresholds**: report the held-out automated share and accuracy for the target, for
-   both *point* and *assured* rules, and the deploy threshold (raw confidence). Emphasise the
-   empirical threshold over reading calibrated probabilities literally.
+   both *point* and *assured* rules, and the deploy threshold. The deploy threshold is on the
+   **raw** confidence (route with `apply --raw-threshold`); the assured rule corrects its
+   95% bound for the cut points it searched. Emphasise the empirical threshold over reading
+   calibrated probabilities literally.
 5. **Warnings** block (rounded probabilities, small n, few errors, partial probabilities,
    unmatched labels).
 
@@ -96,16 +104,26 @@ Show `reliability.png` and `coverage.png` from the output folder.
 
 ## 4. Fit and apply (only if the verdict recommends a fix or the user wants a threshold)
 
+Fit with the **same input and selection flags** as the `diagnose` run you are acting on
+(`--top-label`, `--where`, `--gold-file`, `--labels-file`, `--methods`,
+`--allow-decision-change`), or name the recommended method with `--method`; otherwise `auto`
+can choose a different method (e.g. temperature in full mode after a `--top-label` report picked
+isotonic) or fit different rows.
+
 ```powershell
 uv run python -m edb.calgap fit artifacts/calgap/preds.jsonl --method auto --target 0.95 `
-    --assured --out artifacts/calgap/<task>/calibrator.json
+    --assured <same flags as diagnose> --out artifacts/calgap/<task>/calibrator.json
 uv run python -m edb.calgap apply new_preds.jsonl `
     --calibrator artifacts/calgap/<task>/calibrator.json --out routed.jsonl
 ```
 
-`apply` adds `confidence` (calibrated), `raw_confidence` and `decision` (automate / escalate)
-to each row. On labelled input it prints a monitoring check: use it on a fresh labelled sample
-to confirm the fix still holds.
+`apply` restores the fitting input (option list, and top-label mode after `--top-label`) and
+adds `confidence` (calibrated), `raw_confidence` and `decision` (automate / escalate) to each
+row. Thresholds: `fit --target` stores one on the calibrated scale, which `apply` uses by
+default; `--threshold` overrides it on the calibrated scale, `--raw-threshold` on raw
+confidence (the report's deploy threshold). If the target was not reachable, `apply` warns
+and escalates every item until a threshold is given. On labelled input it prints a monitoring
+check: use it on a fresh labelled sample to confirm the fix still holds.
 
 ## 5. Hand over
 

@@ -27,7 +27,8 @@ for a large gap like ACE verbose (ECE ≈ 0.1), fewer for a very large one.
   calibration, so it is flagged rather than applied.
 - Thresholds chosen for a target accuracy held on BANKING77 but missed by 1–8 points on
   ACE, whose test split is harder than its calibration split. The *assured* rule (95% lower
-  bound ≥ target) closes most of that gap at the cost of automating less.
+  bound ≥ target, corrected for the search) met its target on test wherever it set a
+  threshold, and reported the rest as not reachable on 720 items.
 - A very large gap (ACE short, ECE 0.22) shows up with 25 labels; a large one (ACE verbose,
   ECE 0.10) needs about 200. On a well-calibrated model, fitting a fix on a small sample makes
   it worse.
@@ -147,30 +148,35 @@ instructions or option descriptions and re-check.
 
 Cut point on raw confidence chosen on the calibration split for the target accuracy, then
 applied to test ([thresholds.csv](thresholds.csv)). *Point*: observed accuracy ≥ target.
-*Assured*: its 95% Wilson lower bound ≥ target.
+*Assured*: a one-sided 95% Wilson lower bound ≥ target, Bonferroni-corrected over the at most
+20 cut points it searches (fixed from the confidences alone), so the search itself cannot
+overstate it.
 
 | Dataset | Target | Rule | Promised (out of fold): automated / accuracy | Test: automated / accuracy |
 |---|---|---|---|---|
 | ACE short | 90% | point | 30.8% / 90.1% | 21.0% / 85.3% |
-| | | assured | 19.7% / 92.3% | 11.6% / 86.7% |
+| | | assured | not reachable | 0% (escalate all) |
 | | 95% | point | 20.6% / 93.9% | 11.6% / 86.7% |
-| | | assured | 2.2% / 93.8% | 4.3% / 93.6% |
+| | | assured | not reachable | 0% (escalate all) |
 | ACE verbose | 90% | point | 42.4% / 89.8% | 36.2% / 85.4% |
-| | | assured | 32.8% / 94.1% | 23.1% / **91.3%** |
+| | | assured | 22.6% / 98.8% | 12.2% / **96.3%** |
 | | 95% | point | 30.4% / 95.0% | 20.4% / 93.8% |
-| | | assured | 21.1% / 98.7% | 12.9% / **96.5%** |
+| | | assured | not reachable | 0% (escalate all) |
 | BANKING77 | 90% | point | 89.0% / 90.0% | 90.9% / **90.7%** |
-| | | assured | 84.8% / 91.6% | 86.9% / **91.9%** |
+| | | assured | 78.7% / 93.7% | 81.2% / **93.7%** |
 | | 95% | point | 72.6% / 95.0% | 72.9% / **96.0%** |
-| | | assured | 65.1% / 96.2% | 68.4% / **96.8%** |
+| | | assured | 55.4% / 97.4% | 59.7% / **97.6%** |
 
 - **BANKING77 holds**: both rules meet the target on test, with the automated share as
   promised.
 - **ACE misses by 1–8 points with the point rule.** Its test split is harder (ACE verbose
   accuracy 0.79 on calibration vs 0.74 on test), so any threshold learned on calibration is
-  optimistic. The assured rule meets the target on ACE verbose and narrows the miss on ACE
-  short. Neither rule protects against a shift this large: the guide tells teams to label
-  production-like items and re-check when inputs change.
+  optimistic. The assured rule meets the target on test wherever it sets a threshold (ACE
+  verbose 90%), and says *not reachable* for the other three ACE cases rather than promise
+  an accuracy the 720 calibration items cannot support. An earlier, uncorrected version of
+  the rule (a plain Wilson bound at the chosen cut) set thresholds there and still missed on
+  ACE short (86.7% and 93.6% on test). Neither rule protects against a shift this large: the
+  guide tells teams to label production-like items and re-check when inputs change.
 - **Reading the raw confidence literally is the worst option on an overconfident model.**
   Accepting ACE short decisions with p ≥ 0.9 automates 50.5% of test items at 73.7% accuracy.
   On BANKING77 the same rule is merely conservative (65.2% at 97.3%, vs 90.9% at 90.7% for

@@ -19,7 +19,7 @@ Source: `configs/reference/banking77__b1_decision1__short__calibration.jsonl.gz`
 | top-label log loss | 0.303 | [0.278, 0.330] |
 | Top-label temperature T (fitted on all items) | 1.10 | [1.00, 1.20] |
 
-T > 1 means the model is overconfident (probabilities need softening); T < 1 underconfident. Per-fold T (each fitted on 4/5 of the items): 1.10, 1.12, 1.09, 1.10, 1.10.
+On the decision's confidence T > 1 pulls it toward 0.5 and T < 1 pushes it away, which lowers or raises it depending on which side of 0.5 it sits, so the direction comes from the overconfidence row, not from T. Per-fold T (each fitted on 4/5 of the items): 1.10, 1.12, 1.09, 1.10, 1.10.
 
 ## 2. Fixes compared (5-fold cross-fitted)
 
@@ -53,14 +53,14 @@ Accept the decision when confidence ≥ t. Calibrated column uses `top_temp`, cr
 
 ### Threshold for a target accuracy
 
-Cut point chosen empirically on raw confidence so the automated items reach the target. *Point* requires the observed accuracy ≥ target; *assured* requires its 95% Wilson lower bound ≥ target (automates less, but the point rule falls short on new data about half the time). Chosen on training folds and scored on the held-out fold (honest estimate), then re-chosen on all items for deployment. An empirically chosen cut point does not need calibration: monotone fixes only relabel it.
+Cut point chosen empirically on raw confidence so the automated items reach the target. *Point* requires the observed accuracy ≥ target; *assured* requires a one-sided 95% lower bound ≥ target that holds across the up to 20 cut points it searches (Bonferroni-corrected Wilson), so the chosen cut point misses the target on new data at most 5% of the time; the point rule falls short about half the time. Chosen on training folds and scored on the held-out fold (honest estimate), then re-chosen on all items for deployment. An empirically chosen cut point does not need calibration: monotone fixes only relabel it. Deploy thresholds are on the **raw** confidence scale (`apply --raw-threshold`); the value in brackets is the same cut on the recommended calibrator's scale, shown only when that map keeps the accepted set unchanged.
 
 | Target | Rule | Held-out: automated / accuracy (LB) | Deploy: raw threshold | Deploy: in-sample automated / accuracy | Calibrated cut-off ≥ target, held out |
 |---|---|---|---|---|---|
-| 90% | point | 89.0% / 90.0% (≥88.5%) | 0.5589 (= 0.553 calibrated) | 89.1% / 90.0% | 61.0% automated, acc 96.8% (≥95.7%) |
-| 90% | assured | 84.8% / 91.6% (≥90.2%) | 0.6283 (= 0.617 calibrated) | 85.2% / 91.4% |  |
-| 95% | point | 72.6% / 95.0% (≥93.8%) | 0.8219 (= 0.800 calibrated) | 71.8% / 95.1% | 49.5% automated, acc 98.1% (≥97.0%) |
-| 95% | assured | 65.1% / 96.2% (≥95.1%) | 0.8691 (= 0.848 calibrated) | 67.0% / 96.2% |  |
+| 90% | point | 89.0% / 90.0% (≥88.5%) | 0.5589 | 89.1% / 90.0% | 61.0% automated, acc 96.8% (≥95.7%) |
+| 90% | assured | 78.7% / 93.7% (≥92.4%) | 0.7119 | 79.1% / 93.6% |  |
+| 95% | point | 72.6% / 95.0% (≥93.8%) | 0.8219 | 71.8% / 95.1% | 49.5% automated, acc 98.1% (≥97.0%) |
+| 95% | assured | 55.4% / 97.4% (≥96.3%) | 0.9302 | 58.1% / 97.1% |  |
 
 ## 4. Gap by predicted option
 
@@ -88,7 +88,8 @@ Largest |gap| × count first (top 10; full table in `per_class.csv`).
 
 ## 6. Next steps
 
-- The recommended calibrator is saved as `calibrator.json`. Apply it to new predictions:
-  `python -m edb.calgap apply new_predictions.jsonl --calibrator calibrator.json --threshold <t> --out calibrated.jsonl`
+- The recommended calibrator is saved as `calibrator.json`. Apply it to new predictions and route on one of two scales:
+  - raw confidence, with a deploy threshold from §3 (what was evaluated there): `python -m edb.calgap apply new_predictions.jsonl --calibrator calibrator.json --raw-threshold <raw cut> --out calibrated.jsonl`
+  - calibrated confidence, with a literal cut-off t: `python -m edb.calgap apply new_predictions.jsonl --calibrator calibrator.json --threshold <t> --out calibrated.jsonl`
 - Re-run `diagnose` on a fresh labelled sample periodically, and whenever the prompt, option set, model version or input mix changes.
 - A calibrator fitted here only transfers to data like this sample. If production inputs differ, label a sample of them and re-check.

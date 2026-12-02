@@ -19,5 +19,6 @@
     "quantity"
   ],
   "n_fit": 238,
-  "mode": "top-label"
+  "mode": "top-label",
+  "input_mode": "full"
 }
