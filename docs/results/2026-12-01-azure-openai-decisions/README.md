@@ -209,7 +209,11 @@ it (experiment **A2az**).
    - **Each extra question bills almost a whole request again.** That is +133 tokens for a
      choice question and +149 for a predicate.
      - Asking the same question twice costs +195 (Decision-1: +116).
-     - Adding a yes/no question costs +25 on Decision-1.
+     - Adding a yes/no question costs +25 on Decision-1. That question is the standard
+       `multi_question` probe's "The scenario involves a payment, fee, price or other monetary
+       amount." The [three-way comparison](../2026-12-02-decision-models-comparison/README.md)'s
+       extended probe uses shorter "Does the message mention topic i?" questions; with those,
+       each extra question bills ≈21 on Decision-1 and Decision-1.1.
      - The state is billed once: 704 tokens, 73% of a one-question request.
 
    ![Billed tokens vs options](token_overhead.png)
@@ -456,8 +460,10 @@ input (string or messages) --> user message --+-- hidden template (~99 tokens; 1
   - two copies of one question get different answers;
   - latency grows with the number of questions from about 10 upwards.
 
-  Decision-1, by contrast, bills +25 tokens for a second question and answers duplicates
-  identically.
+  Decision-1, by contrast, bills +25 tokens for the standard probe's second question (≈21 for
+  the shorter questions in the
+  [three-way comparison](../2026-12-02-decision-models-comparison/README.md)'s extended probe)
+  and answers duplicates identically.
 - **Post-processing (strong):**
   - Probabilities are rounded to 0.01 so that they still sum to exactly 1, for example with
     largest-remainder rounding.

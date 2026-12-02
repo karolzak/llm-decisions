@@ -41,12 +41,19 @@ with the best; the unseen rows have no significant difference, so none is bold.
   significant (Δ −0.031, −0.060, −0.091).
 - **Unseen sets (649 items): no pair is significant.** A2az is nominally 1.4–2.6 points below
   both Decision models.
-- **Calibration.**
-  - D1.1 is calibrated out of the box everywhere (ECE ≤ 0.08).
-  - A2az is well calibrated on ACE but overconfident on BANKING77 (ECE 0.088, T = 1.8). Its
-    probabilities sit on a 0.01 grid with many exact zeros: on BANKING77, 171 gold labels get
-    P = 0.
-  - D1 is overconfident on ACE (T ≈ 2.7).
+- **Calibration.** ECE sizes follow the calibration-gap toolkit's scale: small ≤ 0.02 <
+  moderate ≤ 0.05 < large ≤ 0.15 < very large. No model is well calibrated everywhere.
+  - D1.1 is moderate on ACE and BANKING77 (0.024–0.026) and on MInDS-14 (0.045), and large on
+    ATIS (0.068) and ContractNLI (0.079). On ACE and BANKING77, a single temperature fitted on
+    test (5-fold CV) does not lower it.
+  - A2az is moderate on ACE short (0.026), and large on ACE verbose (0.054) and BANKING77
+    (0.088, overconfident, T = 1.8). Its probabilities sit on a 0.01 grid with many exact zeros:
+    on BANKING77, 171 gold labels get P = 0.
+  - D1 has the only small ECE in the comparison (BANKING77, 0.015). It is very large on ACE
+    short (0.222, overconfident, T ≈ 2.7) and large on ACE verbose (0.106).
+  - On the unseen sets, no model is uniformly better calibrated. A2az is lowest on MInDS-14 and
+    ATIS (0.025, 0.049) but highest on ContractNLI (0.125), where D1.1 is lowest (0.079). With
+    201–238 items per set, these ECEs are noisy.
 - **Latency: D1.1 is fastest.**
   - D1.1 vs D1: 1.3–1.4× faster (paired median ratio 0.78 on ACE, 0.70 on BANKING77).
   - A2az vs D1.1: 2.6–3.0× slower, with a p95 of about 7.5 s on both datasets.
@@ -56,7 +63,9 @@ with the best; the unseen rows have no significant difference, so none is bold.
     label names at more tokens.
   - A2az costs 1.4–3.8× as much as D1.1, under an unverified price assumption.
 - **Mechanics.**
-  - D1 and D1.1 bill a second question at about 21 tokens; A2az bills about 146.
+  - Each extra short yes/no question ("Does the message mention topic i?") bills about 21
+    tokens on D1 and D1.1, and about 146 on A2az. With the standard probe's longer money
+    question, the second question bills 25 / 28 / 158.
   - A2az refused half or more of the requests with 16, 77 or 255 meaningless option names
     (22 of 33); D1 and D1.1 never refused.
   - D1.1 is bit-identical across repeats.
@@ -68,10 +77,10 @@ with the best; the unseen rows have no significant difference, so none is bold.
 | use case | pick | why |
 |---|---|---|
 | Few-option decisions that need reasoning (ACE-like compliance) | **D1.1** (A2az ties on accuracy) | Same accuracy as A2az at about 2.5× lower list cost, 2.3–2.5× lower p50 and 20–24× lower p95. Also deterministic, never refuses, and returns full-resolution probabilities. |
-| Many-option intent routing (BANKING77-like) | **D1** | Highest accuracy (0.870), best calibration (ECE 0.015) and lowest AURC (0.031). Its tokenizer is also cheaper than D1.1's on label names. |
-| Simple routing on new domains (MInDS-14, ATIS, ContractNLI) | **D1 or D1.1** | All three tie on accuracy. A2az costs 3–4× more and has worse smoothed NLL on ATIS. |
+| Many-option intent routing (BANKING77-like) | **D1** | Highest accuracy (0.870), best calibration (ECE 0.015, the only small ECE in the comparison) and lowest AURC (0.031). Its tokenizer is also cheaper than D1.1's on label names. |
+| Simple routing on new domains (MInDS-14, ATIS, ContractNLI) | **D1 or D1.1** | All three tie on accuracy, and no model is uniformly better calibrated. A2az costs 3–4× more and has worse smoothed NLL on ATIS. |
 | Long option descriptions with the deciding text late | **D1** or A2az, not D1.1 | D1.1 scores 0.375 vs 0.938 (D1) and 0.875 (A2az), n = 16. Moving the deciding text to the start fixes D1.1 (0.938). |
-| Many questions per request | **D1 or D1.1** | Each extra question bills about 21 tokens (A2az about 146). 100 questions take 1.6–1.7× the latency of 1 question (A2az 4.5×). Note the limits: 255 questions for D1/D1.1, 400 for A2az. |
+| Many questions per request | **D1 or D1.1** | Each extra short yes/no question bills about 21 tokens (A2az about 146). 100 questions take 1.6–1.7× the latency of 1 question (A2az 4.5×). Note the limits: 255 questions for D1/D1.1, 400 for A2az. |
 | Abstention, selective prediction | **D1.1** on ACE, **D1** on BANKING77 | acc@90% coverage: ACE short 0.903 (D1.1) vs 0.894 (A2az) vs 0.639 (D1); BANKING77 0.910 (D1) vs 0.892 vs 0.826. |
 | Azure OpenAI platform features (prompt caching, message arrays, empty instructions, more than 255 questions) | **A2az** | Only A2az supports them. Budget for refusals, order sensitivity (5% of ACE choices flip when the options are reordered) and the latency tail. |
 | Labelled data is available | **S1** (supervised) | 0.943 on BANKING77 beats every zero-shot model. On ACE it reaches 0.800 with state embeddings (0.844 per field), below D1.1 and A2az. |

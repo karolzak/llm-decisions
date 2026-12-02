@@ -119,13 +119,14 @@ New datasets need only a YAML config: see [docs/setup.md](docs/setup.md#adding-a
 - **Decision-1** is the best zero-shot product on BANKING77, where its probabilities are
   calibrated out of the box (not on ACE, where it is overconfident).
 - **Decision-1.1** (November 2026, rebuilt on Gemma 4 26B-A4B) reaches 0.866 on ACE, up from
-  0.741, and is calibrated out of the box there. On BANKING77 it falls to 0.839, so
-  Decision-1 is still best there (0.870)
+  0.741. Its ACE ECE drops from 0.11–0.22 to about 0.025, which is moderate, and temperature
+  scaling doesn't lower it further. On BANKING77 its accuracy falls to 0.839, so Decision-1 is
+  still best there (0.870)
   ([details](docs/results/2026-12-01-decision-1.1/README.md)).
 - **The Azure OpenAI Decisions API (A2az)** ties Decision-1.1 on ACE (0.862 vs 0.866,
-  McNemar p = 0.71; well calibrated) but trails on BANKING77 (0.779). Its probabilities are
-  rounded to 0.01, depend on option order, vary between identical calls and are sometimes
-  refused ([details](docs/results/2026-12-01-azure-openai-decisions/README.md)).
+  McNemar p = 0.71; ECE 0.026 short, 0.054 verbose) but trails on BANKING77 (0.779). Its
+  probabilities are rounded to 0.01, depend on option order, vary between identical calls and
+  are sometimes refused ([details](docs/results/2026-12-01-azure-openai-decisions/README.md)).
 - **Three-way, like-for-like** (same items, one scoring method, one same-session latency
   A/B): Decision-1.1 and A2az tie on ACE, Decision-1 leads on BANKING77, and no pair differs
   significantly on the three unseen sets. Decision-1.1 is the fastest, and at list price it is
